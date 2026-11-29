@@ -561,16 +561,17 @@ func (c *Client) DeleteNotebook(nb *models.Notebook) (*APIResponse, error) {
 
 func (c *Client) AddNote(note *models.Note) (*models.Note, error) {
 	data := map[string]interface{}{
-		"ClientNoteId": note.NoteID,
-		"Title":        note.Title,
-		"NotebookId":   note.NotebookID,
-		"Content":      note.Content,
-		"IsMarkdown":   note.IsMarkdown,
-		"Tags":         note.Tags,
-		"IsBlog":       note.IsBlog,
-		"IsStar":       note.IsStar,
-		"Files":        note.Files,
-		"FileDatas":    note.FileDatas,
+		"ClientNoteId":       note.NoteID,
+		"BlockExternalMedia": note.BlockExternalMedia,
+		"Title":              note.Title,
+		"NotebookId":         note.NotebookID,
+		"Content":            note.Content,
+		"IsMarkdown":         note.IsMarkdown,
+		"Tags":               note.Tags,
+		"IsBlog":             note.IsBlog,
+		"IsStar":             note.IsStar,
+		"Files":              note.Files,
+		"FileDatas":          note.FileDatas,
 	}
 	if note.CreatedTime != nil {
 		data["CreatedTime"] = note.CreatedTime.Format(time.RFC3339Nano)
@@ -590,18 +591,19 @@ func (c *Client) AddNote(note *models.Note) (*models.Note, error) {
 
 func (c *Client) UpdateNote(note *models.Note) (*models.Note, error) {
 	data := map[string]interface{}{
-		"NoteId":     note.ServerNoteID,
-		"NotebookId": note.NotebookID,
-		"Title":      note.Title,
-		"Usn":        note.Usn,
-		"IsTrash":    note.IsTrash,
-		"IsBlog":     note.IsBlog,
-		"IsStar":     note.IsStar,
-		"IsMarkdown": note.IsMarkdown,
-		"Tags":       note.Tags,
-		"ClearTags":  len(note.Tags) == 0,
-		"Files":      note.Files,
-		"FileDatas":  note.FileDatas,
+		"NoteId":             note.ServerNoteID,
+		"BlockExternalMedia": note.BlockExternalMedia,
+		"NotebookId":         note.NotebookID,
+		"Title":              note.Title,
+		"Usn":                note.Usn,
+		"IsTrash":            note.IsTrash,
+		"IsBlog":             note.IsBlog,
+		"IsStar":             note.IsStar,
+		"IsMarkdown":         note.IsMarkdown,
+		"Tags":               note.Tags,
+		"ClearTags":          len(note.Tags) == 0,
+		"Files":              note.Files,
+		"FileDatas":          note.FileDatas,
 	}
 	if note.CreatedTime != nil {
 		data["CreatedTime"] = note.CreatedTime.Format(time.RFC3339Nano)

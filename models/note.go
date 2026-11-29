@@ -19,6 +19,7 @@ type Note struct {
 	ImgSrc              string     `json:"ImgSrc,omitempty"`
 	Tags                []string   `json:"Tags,omitempty"`
 	IsMarkdown          bool       `json:"IsMarkdown"`
+	BlockExternalMedia  bool       `json:"BlockExternalMedia"`
 	IsTrash             bool       `json:"IsTrash"`
 	IsBlog              bool       `json:"IsBlog"`
 	IsStar              bool       `json:"IsStar"`

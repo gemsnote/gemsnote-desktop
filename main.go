@@ -122,6 +122,7 @@ func main() {
 		OnSharedDownload: func() { go app.sharedSync.DownloadPending() },
 	}
 
+	app.nativeAI.handler = apiHandler
 	err = wails.Run(&options.App{
 		// Stay above the shared UI's 1100px compact breakpoint so all three
 		// columns are visible on startup; smaller windows remain resizable.

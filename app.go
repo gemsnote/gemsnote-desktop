@@ -26,6 +26,7 @@ import (
 )
 
 type App struct {
+	nativeAI       nativeAIStreams
 	ctx            context.Context
 	db             *db.Database
 	api            *api.Client
@@ -73,6 +74,7 @@ func (a *App) startup(ctx context.Context) {
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	a.stopNativeAIStreams()
 	a.stopSessionSync()
 	a.saveCurrentState()
 	a.db.Close()

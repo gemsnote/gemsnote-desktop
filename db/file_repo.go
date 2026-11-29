@@ -350,19 +350,20 @@ func (d *Database) CopyNote(noteID, targetNotebookID string) (*models.Note, erro
 
 	now := time.Now()
 	newNote := &models.Note{
-		ID:          utils.ObjectId(),
-		NoteID:      utils.ObjectId(),
-		NotebookID:  targetNotebookID,
-		UserID:      original.UserID,
-		Title:       original.Title,
-		Content:     original.Content,
-		Desc:        original.Desc,
-		Tags:        original.Tags,
-		IsMarkdown:  original.IsMarkdown,
-		IsDirty:     true,
-		LocalIsNew:  true,
-		CreatedTime: original.CreatedTime,
-		UpdatedTime: &now,
+		ID:                 utils.ObjectId(),
+		NoteID:             utils.ObjectId(),
+		NotebookID:         targetNotebookID,
+		UserID:             original.UserID,
+		Title:              original.Title,
+		Content:            original.Content,
+		Desc:               original.Desc,
+		Tags:               original.Tags,
+		IsMarkdown:         original.IsMarkdown,
+		BlockExternalMedia: original.BlockExternalMedia,
+		IsDirty:            true,
+		LocalIsNew:         true,
+		CreatedTime:        original.CreatedTime,
+		UpdatedTime:        &now,
 	}
 
 	if err := d.InsertNote(newNote); err != nil {

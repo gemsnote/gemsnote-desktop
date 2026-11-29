@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/gemsnote/gemsnote/db"
 	"github.com/gemsnote/gemsnote/models"
@@ -21,11 +22,14 @@ import (
 const pageSize = 100
 
 type Handler struct {
-	DB      *db.Database
-	Files   *service.FileService
-	Proxy   *ServerProxy
-	Version string
-	Dist    fs.FS
+	aiMutationMu sync.RWMutex
+	aiMu         sync.Mutex
+	aiRuns       map[string]aiTrackedRun
+	DB           *db.Database
+	Files        *service.FileService
+	Proxy        *ServerProxy
+	Version      string
+	Dist         fs.FS
 	// OnLogin decides how to initialize a successfully authenticated remote
 	// account. hasLocalCache is determined before any login-time sync runs.
 	OnLogin       func(hasLocalCache bool) (any, error)
@@ -49,6 +53,9 @@ type Handler struct {
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if strings.HasPrefix(r.URL.Path, "/api2/ai/") || strings.HasPrefix(r.URL.Path, "/api2/desktop/ai/") {
+		r.Body = http.MaxBytesReader(w, r.Body, 2*1024*1024)
+	}
 	if r.Method == http.MethodGet && !isGetApiPath(r.URL.Path) {
 		h.serveApp(w, r)
 		return
@@ -64,7 +71,15 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
 		var payload map[string]any
 		raw, err := io.ReadAll(r.Body)
-		if err != nil || json.Unmarshal(raw, &payload) != nil || payload == nil {
+		if err != nil {
+			h.writeJSON(w, map[string]any{"Ok": false, "Msg": "invalidJSON"})
+			return
+		}
+		// The shared SPA sends its API2 JSON header on bodyless GETs too.
+		// Keep writes strict, and still reject malformed non-empty GET bodies.
+		if len(raw) == 0 && r.Method == http.MethodGet {
+			payload = map[string]any{}
+		} else if json.Unmarshal(raw, &payload) != nil || payload == nil {
 			h.writeJSON(w, map[string]any{"Ok": false, "Msg": "invalidJSON"})
 			return
 		}
@@ -84,6 +99,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if r.Method != http.MethodGet && localAIWritePath(r.URL.Path) {
+		if !h.aiMutationMu.TryRLock() {
+			h.fail(w, "aiOperationInProgress")
+			return
+		}
+		defer h.aiMutationMu.RUnlock()
+	}
 	if h.route(w, r) {
 		return
 	}
@@ -91,10 +113,28 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.writeJSON(w, map[string]any{"Ok": false, "Msg": "notFound"})
 }
 
+// Serialize supported cache mutations with the AI approval check/request.
+// Account changes and cancellation stay usable while a remote request waits.
+func localAIWritePath(path string) bool {
+	for _, prefix := range []string{"/api2/notebook/", "/api2/note/", "/api2/tag/"} {
+		if strings.HasPrefix(path, prefix) {
+			return true
+		}
+	}
+	switch path {
+	case "/api2/save", "/api2/web/save", "/api2/restore", "/api2/web/restore", "/api2/star", "/api2/web/star",
+		"/api2/attachments/upload", "/api2/attachments/delete", "/api2/attach/uploadAttach", "/api2/attach/deleteAttach",
+		"/api2/file/pasteImage", "/api2/noteContentHistory/restore", "/api2/shared/move":
+		return true
+	}
+	return false
+}
+
 // isGetApiPath lists GET endpoints served by the handler; every other GET is an
 // SPA route rendered via index.html fallback.
 func isGetApiPath(path string) bool {
 	for _, prefix := range []string{
+		"/api2/ai/",
 		"/api2/desktop/about",
 		"/api2/bootstrap",
 		"/api2/web/bootstrap",
@@ -139,6 +179,12 @@ func (h *Handler) route(w http.ResponseWriter, r *http.Request) bool {
 	}
 
 	switch {
+	case strings.HasPrefix(path, "/api2/ai/"):
+		h.aiForward(w, r)
+	case path == "/api2/desktop/ai/prepare" && method == http.MethodPost:
+		h.aiPrepare(w, r, false)
+	case path == "/api2/desktop/ai/refresh" && method == http.MethodPost:
+		h.aiPrepare(w, r, true)
 	case path == "/api2/desktop/exportFile" && method == http.MethodPost:
 		h.exportFile(w, r)
 	case path == "/api2/desktop/attachments/retry" && method == http.MethodPost:

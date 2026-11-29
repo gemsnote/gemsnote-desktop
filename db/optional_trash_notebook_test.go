@@ -27,7 +27,9 @@ func TestOptionalTrashNotebookMigratesOldCacheWithoutLosingChildren(t *testing.T
 	if err = d.InsertNotebook(&models.Notebook{ID: "b", NotebookID: "b", UserID: "u"}); err != nil {
 		t.Fatal(err)
 	}
-	if err = d.InsertNote(&models.Note{ID: "n", NoteID: "n", UserID: "u", NotebookID: "b", Content: "body", IsTrash: true}); err != nil {
+	// Seed the old schema with old SQL; current persistence code also writes
+	// the media-policy column added by the later migration.
+	if _, err = raw.Exec(`INSERT INTO notes(_id,note_id,user_id,notebook_id,content,is_trash,server_note_id,title,desc,abstract,img_src,tags,conflict_note_id,err) VALUES('n','n','u','b','body',1,'','','','','','[]','','')`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err = raw.Exec(`INSERT INTO note_import_times VALUES ('n','2020','2021')`); err != nil {

@@ -197,6 +197,7 @@ func (h *Handler) bootstrap(w http.ResponseWriter) {
 		"PendingChanges":  pendingChanges,
 		"Version":         h.Version,
 		"SharedCache":     h.sharedCacheState(user),
+		"AI":              map[string]any{"Configured": false, "Available": false, "ProbeSupported": !user.IsLocal && user.Host != "" && user.Token != ""},
 	})
 }
 
@@ -270,9 +271,10 @@ func (h *Handler) respondDocument(w http.ResponseWriter, noteID, userID string) 
 		}
 	}
 	h.writeJSON(w, map[string]any{
-		"Note":     h.documentNote(note),
-		"Content":  normalizeContent(note.Content),
-		"Writable": note.UserID == userID,
+		"Note":               h.documentNote(note),
+		"Content":            normalizeContent(note.Content),
+		"Writable":           note.UserID == userID,
+		"BlockExternalMedia": note.BlockExternalMedia,
 	})
 }
 
@@ -288,7 +290,7 @@ func (h *Handler) document(w http.ResponseWriter, r *http.Request) {
 			h.fail(w, "sharedNotCached")
 			return
 		}
-		h.writeJSON(w, map[string]any{"Note": map[string]any{"NoteId": shared.NoteID, "NotebookId": shared.NotebookID, "UserId": shared.OwnerUserID, "OwnerUserId": shared.OwnerUserID, "Title": shared.Title, "Tags": shared.Tags, "Usn": 0, "IsMarkdown": shared.IsMarkdown, "IsTrash": false, "IsShared": true, "Perm": shared.Perm, "CachedAt": shared.CachedAt, "CacheState": shared.CacheState, "CreatedTime": timeOrNow(shared.CreatedTime), "UpdatedTime": timeOrNow(shared.UpdatedTime)}, "Content": normalizeContent(shared.Content), "Writable": false})
+		h.writeJSON(w, map[string]any{"Note": map[string]any{"NoteId": shared.NoteID, "NotebookId": shared.NotebookID, "UserId": shared.OwnerUserID, "OwnerUserId": shared.OwnerUserID, "Title": shared.Title, "Tags": shared.Tags, "Usn": 0, "IsMarkdown": shared.IsMarkdown, "IsTrash": false, "IsShared": true, "Perm": shared.Perm, "CachedAt": shared.CachedAt, "CacheState": shared.CacheState, "CreatedTime": timeOrNow(shared.CreatedTime), "UpdatedTime": timeOrNow(shared.UpdatedTime)}, "Content": normalizeContent(shared.Content), "Writable": false, "BlockExternalMedia": shared.BlockExternalMedia})
 		return
 	}
 	h.respondDocument(w, noteID, user.ID)
@@ -1150,6 +1152,7 @@ func (h *Handler) doLogin(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, "invalidParams")
 		return
 	}
+	h.cancelAIRuns()
 	if h.OnBeforeLogin != nil {
 		h.OnBeforeLogin()
 	}
@@ -1328,6 +1331,7 @@ func (h *Handler) logoutJSON(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) performLogout(_ bool) error {
+	h.cancelAIRuns()
 	// Stop and cancel account-bound writers before clearing local login state.
 	if h.OnSessionChanged != nil {
 		h.OnSessionChanged(false)

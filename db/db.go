@@ -87,7 +87,7 @@ func (d *Database) Close() error {
 	return d.db.Close()
 }
 
-const dbSchemaVersion = 6
+const dbSchemaVersion = 7
 
 func (d *Database) migrate() error {
 	migrationSQL, err := migrationsFS.ReadFile("migrations.sql")
@@ -108,6 +108,12 @@ func (d *Database) migrate() error {
 	}
 
 	steps := map[int]func(tx *sql.Tx) error{
+		7: func(tx *sql.Tx) error {
+			if err := d.ensureColumn(tx, "notes", "block_external_media", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+				return err
+			}
+			return d.ensureColumn(tx, "shared_notes", "block_external_media", "INTEGER NOT NULL DEFAULT 0")
+		},
 		5: func(tx *sql.Tx) error {
 			if err := d.ensureColumn(tx, "users", "remote_user_id", "TEXT DEFAULT ''"); err != nil {
 				return err

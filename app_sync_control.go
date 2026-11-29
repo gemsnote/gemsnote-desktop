@@ -70,6 +70,7 @@ func (a *App) CancelSync(runID uint64) map[string]interface{} {
 }
 
 func (a *App) stopSessionSync() {
+	a.stopNativeAIStreams()
 	a.sessionLive.Store(false)
 	a.syncControlMu.Lock()
 	a.syncBlocked = true

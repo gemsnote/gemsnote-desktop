@@ -26,6 +26,7 @@ type SharedNote struct {
 	Desc                 string     `json:"Desc,omitempty"`
 	Tags                 []string   `json:"Tags,omitempty"`
 	IsMarkdown           bool       `json:"IsMarkdown"`
+	BlockExternalMedia   bool       `json:"BlockExternalMedia"`
 	Perm                 int        `json:"Perm"`
 	MetadataVersion      string     `json:"MetadataVersion"`
 	TargetContentVersion string     `json:"Version"`

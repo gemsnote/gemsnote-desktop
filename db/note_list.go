@@ -42,7 +42,7 @@ func (d *Database) NoteListPage(userID, notebookID, key, tag, order string, tras
 			is_markdown, is_trash, is_blog, is_star, usn,
 			is_dirty, content_is_dirty, local_is_new, local_is_delete, init_sync,
 			conflict_note_id, conflict_time, conflict_fixed, err,
-			created_time, updated_time, local_edited_time
+			created_time, updated_time, local_edited_time, block_external_media
 		FROM notes WHERE `+strings.Join(clauses, " AND ")+` ORDER BY `+sortSQL+` LIMIT ? OFFSET ?`, args...)
 	if err != nil {
 		return nil, err

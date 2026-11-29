@@ -30,15 +30,15 @@ func (d *Database) InsertNote(note *models.Note) error {
 			is_markdown, is_trash, is_blog, is_star, usn,
 			is_dirty, content_is_dirty, local_is_new, local_is_delete, init_sync,
 			conflict_note_id, conflict_time, conflict_fixed, err,
-			created_time, updated_time, local_edited_time
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			created_time, updated_time, local_edited_time, block_external_media
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (? OR COALESCE((SELECT block_external_media FROM notes WHERE note_id=? AND user_id=?),0)))
 	`,
 		note.ID, note.NoteID, note.ServerNoteID, notebookValue(note.NotebookID, note.IsTrash), note.UserID,
 		note.Title, note.Content, note.Desc, note.Abstract, note.ImgSrc, string(tagsJSON),
 		note.IsMarkdown, note.IsTrash, note.IsBlog, note.IsStar, note.Usn,
 		note.IsDirty, note.ContentIsDirty, note.LocalIsNew, note.LocalIsDelete, note.InitSync,
 		note.ConflictNoteID, utils.TimeToUnix(note.ConflictTime), note.ConflictFixed, note.Err,
-		utils.TimeToUnix(note.CreatedTime), utils.TimeToUnix(note.UpdatedTime), initialLocalEditTime(note),
+		utils.TimeToUnix(note.CreatedTime), utils.TimeToUnix(note.UpdatedTime), initialLocalEditTime(note), note.BlockExternalMedia, note.NoteID, note.UserID,
 	)
 	return err
 }
@@ -53,15 +53,15 @@ func (d *Database) InsertNoteTx(tx *sql.Tx, note *models.Note) error {
 			is_markdown, is_trash, is_blog, is_star, usn,
 			is_dirty, content_is_dirty, local_is_new, local_is_delete, init_sync,
 			conflict_note_id, conflict_time, conflict_fixed, err,
-			created_time, updated_time, local_edited_time
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			created_time, updated_time, local_edited_time, block_external_media
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (? OR COALESCE((SELECT block_external_media FROM notes WHERE note_id=? AND user_id=?),0)))
 	`,
 		note.ID, note.NoteID, note.ServerNoteID, notebookValue(note.NotebookID, note.IsTrash), note.UserID,
 		note.Title, note.Content, note.Desc, note.Abstract, note.ImgSrc, string(tagsJSON),
 		note.IsMarkdown, note.IsTrash, note.IsBlog, note.IsStar, note.Usn,
 		note.IsDirty, note.ContentIsDirty, note.LocalIsNew, note.LocalIsDelete, note.InitSync,
 		note.ConflictNoteID, utils.TimeToUnix(note.ConflictTime), note.ConflictFixed, note.Err,
-		utils.TimeToUnix(note.CreatedTime), utils.TimeToUnix(note.UpdatedTime), initialLocalEditTime(note),
+		utils.TimeToUnix(note.CreatedTime), utils.TimeToUnix(note.UpdatedTime), initialLocalEditTime(note), note.BlockExternalMedia, note.NoteID, note.UserID,
 	)
 	return err
 }
@@ -73,7 +73,7 @@ func (d *Database) GetNote(noteID string) (*models.Note, error) {
 			is_markdown, is_trash, is_blog, is_star, usn,
 			is_dirty, content_is_dirty, local_is_new, local_is_delete, init_sync,
 			conflict_note_id, conflict_time, conflict_fixed, err,
-			created_time, updated_time, local_edited_time
+			created_time, updated_time, local_edited_time, block_external_media
 		FROM notes WHERE note_id = ?
 	`, noteID)
 
@@ -87,7 +87,7 @@ func (d *Database) GetNoteByServerID(serverNoteID string) (*models.Note, error) 
 			is_markdown, is_trash, is_blog, is_star, usn,
 			is_dirty, content_is_dirty, local_is_new, local_is_delete, init_sync,
 			conflict_note_id, conflict_time, conflict_fixed, err,
-			created_time, updated_time, local_edited_time
+			created_time, updated_time, local_edited_time, block_external_media
 		FROM notes WHERE server_note_id = ?`
 	args := []any{serverNoteID}
 	if userID := d.GetCurrentUserID(); userID != "" {
@@ -136,7 +136,7 @@ func (d *Database) GetNotes(notebookID string) ([]*models.Note, error) {
 			is_markdown, is_trash, is_blog, is_star, usn,
 			is_dirty, content_is_dirty, local_is_new, local_is_delete, init_sync,
 			conflict_note_id, conflict_time, conflict_fixed, err,
-			created_time, updated_time, local_edited_time
+			created_time, updated_time, local_edited_time, block_external_media
 		FROM notes 
 		WHERE notebook_id = ? AND is_trash = 0 AND (local_is_delete = 0 OR local_is_delete IS NULL)
 		ORDER BY COALESCE(CASE WHEN is_dirty = 1 THEN local_edited_time END, updated_time) DESC
@@ -156,7 +156,7 @@ func (d *Database) GetTrashNotes(userID string) ([]*models.Note, error) {
 			is_markdown, is_trash, is_blog, is_star, usn,
 			is_dirty, content_is_dirty, local_is_new, local_is_delete, init_sync,
 			conflict_note_id, conflict_time, conflict_fixed, err,
-			created_time, updated_time, local_edited_time
+			created_time, updated_time, local_edited_time, block_external_media
 		FROM notes 
 		WHERE user_id = ? AND is_trash = 1 AND (local_is_delete = 0 OR local_is_delete IS NULL)
 		ORDER BY COALESCE(CASE WHEN is_dirty = 1 THEN local_edited_time END, updated_time) DESC
@@ -176,7 +176,7 @@ func (d *Database) GetAllNotes(userID string) ([]*models.Note, error) {
 			is_markdown, is_trash, is_blog, is_star, usn,
 			is_dirty, content_is_dirty, local_is_new, local_is_delete, init_sync,
 			conflict_note_id, conflict_time, conflict_fixed, err,
-			created_time, updated_time, local_edited_time
+			created_time, updated_time, local_edited_time, block_external_media
 		FROM notes
 		WHERE user_id = ? AND is_trash = 0 AND (local_is_delete = 0 OR local_is_delete IS NULL)
 		ORDER BY COALESCE(CASE WHEN is_dirty = 1 THEN local_edited_time END, updated_time) DESC
@@ -204,7 +204,7 @@ func (d *Database) GetStarNotes(userID string) ([]*models.Note, error) {
 			is_markdown, is_trash, is_blog, is_star, usn,
 			is_dirty, content_is_dirty, local_is_new, local_is_delete, init_sync,
 			conflict_note_id, conflict_time, conflict_fixed, err,
-			created_time, updated_time, local_edited_time
+			created_time, updated_time, local_edited_time, block_external_media
 		FROM notes
 		WHERE user_id = ? AND is_star = 1 AND is_trash = 0 AND (local_is_delete = 0 OR local_is_delete IS NULL)
 		ORDER BY COALESCE(CASE WHEN is_dirty = 1 THEN local_edited_time END, updated_time) DESC
@@ -224,7 +224,7 @@ func (d *Database) SearchNotes(userID, keyword string) ([]*models.Note, error) {
 			is_markdown, is_trash, is_blog, is_star, usn,
 			is_dirty, content_is_dirty, local_is_new, local_is_delete, init_sync,
 			conflict_note_id, conflict_time, conflict_fixed, err,
-			created_time, updated_time, local_edited_time
+			created_time, updated_time, local_edited_time, block_external_media
 		FROM notes 
 		WHERE user_id = ? AND is_trash = 0 AND (local_is_delete = 0 OR local_is_delete IS NULL)
 			AND (title LIKE ? OR content LIKE ?)
@@ -245,7 +245,7 @@ func (d *Database) SearchNotesByTag(userID, tag string) ([]*models.Note, error) 
 			is_markdown, is_trash, is_blog, is_star, usn,
 			is_dirty, content_is_dirty, local_is_new, local_is_delete, init_sync,
 			conflict_note_id, conflict_time, conflict_fixed, err,
-			created_time, updated_time, local_edited_time
+			created_time, updated_time, local_edited_time, block_external_media
 		FROM notes 
 		WHERE user_id = ? AND is_trash = 0 AND (local_is_delete = 0 OR local_is_delete IS NULL)
 			AND tags LIKE ?
@@ -266,7 +266,7 @@ func (d *Database) GetDirtyNotes(userID string) ([]*models.Note, error) {
 			is_markdown, is_trash, is_blog, is_star, usn,
 			is_dirty, content_is_dirty, local_is_new, local_is_delete, init_sync,
 			conflict_note_id, conflict_time, conflict_fixed, err,
-			created_time, updated_time, local_edited_time
+			created_time, updated_time, local_edited_time, block_external_media
 		FROM notes WHERE user_id = ? AND is_dirty = 1
 	`, userID)
 	if err != nil {
@@ -365,12 +365,12 @@ func (d *Database) ApplyRemoteNote(before, remote *models.Note) error {
 		content = ?, notebook_id = ?, title = ?, desc = ?, abstract = ?, img_src = ?, tags = ?,
 		is_markdown = ?, is_trash = ?, is_blog = ?, is_star = ?, usn = ?,
 		updated_time = COALESCE(?, updated_time), created_time = COALESCE(?, created_time),
-		init_sync = 0, err = '', is_dirty = 0, content_is_dirty = 0, local_is_new = 0, local_is_delete = 0
+		init_sync = 0, err = '', is_dirty = 0, content_is_dirty = 0, local_is_new = 0, local_is_delete = 0, block_external_media=block_external_media OR ?
 		WHERE note_id = ? AND user_id = ? AND usn = ? AND is_dirty = ? AND content = ?
 		AND title = ? AND tags = ? AND COALESCE(notebook_id, '') = ? AND is_star = ? AND is_trash = ? AND local_is_delete = ?`,
 		remote.Content, notebookValue(remote.NotebookID, remote.IsTrash), remote.Title, remote.Desc, remote.Abstract, remote.ImgSrc, string(tags),
 		remote.IsMarkdown, remote.IsTrash, remote.IsBlog, remote.IsStar, remote.Usn,
-		noteTime(remote.UpdatedTime), noteTime(remote.CreatedTime), before.NoteID, before.UserID, before.Usn, before.IsDirty, before.Content,
+		noteTime(remote.UpdatedTime), noteTime(remote.CreatedTime), remote.BlockExternalMedia, before.NoteID, before.UserID, before.Usn, before.IsDirty, before.Content,
 		before.Title, string(beforeTags), before.NotebookID, before.IsStar, before.IsTrash, before.LocalIsDelete)
 	if err != nil {
 		return err
@@ -413,10 +413,10 @@ func (d *Database) UpdateNoteForce(note *models.Note, needReloadContent bool) er
 			notebook_id = ?, title = ?, desc = ?, abstract = ?, img_src = ?, tags = ?,
 			is_markdown = ?, is_trash = ?, is_blog = ?, is_star = ?, usn = ?,
 			is_dirty = 0, content_is_dirty = 0, local_is_new = 0, local_is_delete = 0, init_sync = ?,
-			err = '', updated_time = COALESCE(?, updated_time)
+			err = '', updated_time = COALESCE(?, updated_time), block_external_media=block_external_media OR ?
 		WHERE note_id = ?
 	`, notebookValue(notebookID, note.IsTrash), note.Title, note.Desc, note.Abstract, note.ImgSrc, string(tagsJSON),
-		note.IsMarkdown, note.IsTrash, note.IsBlog, note.IsStar, note.Usn, initSync, noteTime(note.UpdatedTime), note.NoteID)
+		note.IsMarkdown, note.IsTrash, note.IsBlog, note.IsStar, note.Usn, initSync, noteTime(note.UpdatedTime), note.BlockExternalMedia, note.NoteID)
 	return err
 }
 
@@ -613,9 +613,9 @@ func (d *Database) UpdateNoteAfterSync(note *models.Note, isAdd bool) error {
 		UPDATE notes SET
 			server_note_id = ?, usn = ?, title = ?, tags = ?, is_star = ?,
 			is_dirty = 0, local_is_new = 0, local_is_delete = 0, content_is_dirty = 0, init_sync = 0, err = '',
-			updated_time = COALESCE(?, updated_time)
+			updated_time = COALESCE(?, updated_time), block_external_media=block_external_media OR ?
 		WHERE note_id = ?
-	`, note.ServerNoteID, note.Usn, note.Title, string(tagsJSON), note.IsStar, noteTime(note.UpdatedTime), note.NoteID)
+	`, note.ServerNoteID, note.Usn, note.Title, string(tagsJSON), note.IsStar, noteTime(note.UpdatedTime), note.BlockExternalMedia, note.NoteID)
 	return err
 }
 
@@ -631,7 +631,7 @@ func (d *Database) scanNote(row *sql.Row) (*models.Note, error) {
 		&note.IsMarkdown, &note.IsTrash, &note.IsBlog, &note.IsStar, &note.Usn,
 		&note.IsDirty, &note.ContentIsDirty, &note.LocalIsNew, &note.LocalIsDelete, &note.InitSync,
 		&note.ConflictNoteID, &conflictTime, &note.ConflictFixed, &note.Err,
-		&createdTime, &updatedTime, &localEditedTime,
+		&createdTime, &updatedTime, &localEditedTime, &note.BlockExternalMedia,
 	)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -678,7 +678,7 @@ func (d *Database) scanNotes(rows *sql.Rows) ([]*models.Note, error) {
 			&note.IsMarkdown, &note.IsTrash, &note.IsBlog, &note.IsStar, &note.Usn,
 			&note.IsDirty, &note.ContentIsDirty, &note.LocalIsNew, &note.LocalIsDelete, &note.InitSync,
 			&note.ConflictNoteID, &conflictTime, &note.ConflictFixed, &note.Err,
-			&createdTime, &updatedTime, &localEditedTime,
+			&createdTime, &updatedTime, &localEditedTime, &note.BlockExternalMedia,
 		)
 		if err != nil {
 			return nil, err
@@ -717,17 +717,18 @@ func (d *Database) CopyNoteForConflict(noteID string) (*models.Note, error) {
 	}
 
 	newNote := &models.Note{
-		ID:             utils.ObjectId(),
-		NoteID:         utils.ObjectId(),
-		NotebookID:     original.NotebookID,
-		UserID:         original.UserID,
-		Title:          original.Title,
-		Content:        original.Content,
-		Tags:           original.Tags,
-		IsMarkdown:     original.IsMarkdown,
-		IsDirty:        true,
-		LocalIsNew:     true,
-		ConflictNoteID: noteID,
+		ID:                 utils.ObjectId(),
+		NoteID:             utils.ObjectId(),
+		NotebookID:         original.NotebookID,
+		UserID:             original.UserID,
+		Title:              original.Title,
+		Content:            original.Content,
+		BlockExternalMedia: original.BlockExternalMedia,
+		Tags:               original.Tags,
+		IsMarkdown:         original.IsMarkdown,
+		IsDirty:            true,
+		LocalIsNew:         true,
+		ConflictNoteID:     noteID,
 		// The current UI does not provide the legacy interactive conflict
 		// resolver. Keep the local edit as an ordinary new note and allow the
 		// second push pass to upload it automatically instead of leaving the

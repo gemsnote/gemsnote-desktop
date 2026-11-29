@@ -1,5 +1,7 @@
 # Desktop 开发与构建指南
 
+AI 功能正在开发，参见 [AI 助手与本地桥接](AI.md)。
+
 Gemsnote Desktop 使用 Go + Wails v2.12.0 构建，前端是主仓库 Vue Web UI 的构建产物，嵌入桌面应用二进制。客户端通过本地 bridge 提供离线 API，并将需要服务端处理的请求代理到 Gemsnote API2。
 
 ## 正文下载与时间语义
