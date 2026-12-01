@@ -103,6 +103,14 @@ CREATE INDEX IF NOT EXISTS idx_notes_dirty ON notes(user_id, is_dirty);
 CREATE INDEX IF NOT EXISTS idx_notes_trash ON notes(user_id, is_trash);
 CREATE INDEX IF NOT EXISTS idx_notes_star ON notes(user_id, is_star);
 
+CREATE TABLE IF NOT EXISTS privacy_flags (
+    user_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('note','notebook')),
+    remote_id TEXT NOT NULL,
+    is_private INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY(user_id, kind, remote_id)
+);
+
 CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts USING fts5(
     title,
     content,

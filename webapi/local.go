@@ -150,6 +150,9 @@ func (h *Handler) bootstrap(w http.ResponseWriter) {
 	if err != nil {
 		notebooks = nil
 	}
+	for _, book := range notebooks {
+		book.IsPrivate = h.DB.Privacy(user.ID, "notebook", book.ServerNotebookID)
+	}
 	tags, err := h.DB.GetUsedTags(user.ID)
 	if err != nil {
 		tags = nil
@@ -203,6 +206,7 @@ func (h *Handler) bootstrap(w http.ResponseWriter) {
 
 func (h *Handler) noteListItem(n *models.Note) map[string]any {
 	return map[string]any{
+		"IsPrivate":       h.DB.Privacy(n.UserID, "note", n.ServerNoteID),
 		"NoteId":          n.NoteID,
 		"UserId":          n.UserID,
 		"NotebookId":      n.NotebookID,
@@ -242,6 +246,7 @@ func (h *Handler) documentNote(n *models.Note) map[string]any {
 		tags = []string{}
 	}
 	return map[string]any{
+		"IsPrivate":       h.DB.Privacy(n.UserID, "note", n.ServerNoteID),
 		"NoteId":          n.NoteID,
 		"NotebookId":      n.NotebookID,
 		"UserId":          n.UserID,
@@ -272,6 +277,7 @@ func (h *Handler) respondDocument(w http.ResponseWriter, noteID, userID string) 
 	}
 	h.writeJSON(w, map[string]any{
 		"Note":               h.documentNote(note),
+		"AIPrivate":          h.privateNote(userID, note.NotebookID, h.DB.Privacy(userID, "note", note.ServerNoteID)),
 		"Content":            normalizeContent(note.Content),
 		"Writable":           note.UserID == userID,
 		"BlockExternalMedia": note.BlockExternalMedia,

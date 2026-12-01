@@ -23,6 +23,7 @@ type Note struct {
 	IsTrash             bool       `json:"IsTrash"`
 	IsBlog              bool       `json:"IsBlog"`
 	IsStar              bool       `json:"IsStar"`
+	IsPrivate           bool       `json:"IsPrivate"`
 	IsStarPresent       bool       `json:"-"`
 	IsDeleted           bool       `json:"IsDeleted,omitempty"`
 	IsNew               bool       `json:"IsNew,omitempty"`

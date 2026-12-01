@@ -96,6 +96,9 @@ func (h *Handler) cancelCapturedAI(run aiTrackedRun) {
 }
 
 func allowedAIPath(method, path string) bool {
+	if path == "/api2/ai/proxy" {
+		return method == http.MethodPost
+	}
 	if path == "/api2/ai/capabilities" || path == "/api2/ai/notebooks" || path == "/api2/ai/shared-notes" || path == "/api2/ai/current-note" {
 		return method == http.MethodGet
 	}
@@ -143,6 +146,9 @@ func (h *Handler) aiRemote(ctx context.Context, user *models.User, method, path,
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	client := http.Client{Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if path == "/api2/ai/proxy" {
+		client.Timeout = 5 * time.Minute
+	}
 	if h.Proxy != nil && h.Proxy.client != nil {
 		client.Transport = h.Proxy.client.Transport
 	}

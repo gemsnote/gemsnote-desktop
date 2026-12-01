@@ -277,6 +277,10 @@ func (h *Handler) route(w http.ResponseWriter, r *http.Request) bool {
 		h.restore(w, r)
 	case path == "/api2/notebook/addNotebook":
 		h.addNotebook(w, r)
+	case path == "/api2/notebook/private" && method == http.MethodPost:
+		h.setPrivate(w, r, "notebook")
+	case path == "/api2/note/private" && method == http.MethodPost:
+		h.setPrivate(w, r, "note")
 	case path == "/api2/notebook/updateNotebookTitle":
 		h.renameNotebook(w, r)
 	case path == "/api2/notebook/reorder" && method == http.MethodPost:

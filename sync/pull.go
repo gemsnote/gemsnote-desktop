@@ -92,6 +92,9 @@ func (s *SyncService) processNotebookSync(serverNb *models.Notebook, syncInfo *m
 	serverNbCopy := *serverNb
 	serverNbCopy.UserID = s.db.GetCurrentUserID()
 	serverNb = &serverNbCopy
+	if err := s.db.SetPrivacy(serverNb.UserID, "notebook", serverNb.NotebookID, serverNb.IsPrivate); err != nil {
+		return err
+	}
 	// Keep parent references local while retaining ServerNotebookID for
 	// uploads. The server sends ParentNotebookId values in its own ID space.
 	if serverNb.ParentNotebookID != "" {
@@ -273,6 +276,9 @@ func (s *SyncService) syncNotesMode(afterUsn int64, syncInfo *models.SyncInfo, w
 
 func (s *SyncService) processNoteSync(serverNote *models.Note, syncInfo *models.SyncInfo, repair ...bool) error {
 	if err := s.api.Context().Err(); err != nil {
+		return err
+	}
+	if err := s.db.SetPrivacy(s.db.GetCurrentUserID(), "note", serverNote.NoteID, serverNote.IsPrivate); err != nil {
 		return err
 	}
 	if !serverNote.IsDeleted && !serverNote.ContentPresent && !(len(repair) > 0 && repair[0]) {

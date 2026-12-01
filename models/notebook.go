@@ -15,6 +15,7 @@ type Notebook struct {
 	UrlTitle         string     `json:"UrlTitle,omitempty"`
 	IsBlog           bool       `json:"IsBlog"`
 	IsTrash          bool       `json:"IsTrash"`
+	IsPrivate        bool       `json:"IsPrivate"`
 	Usn              int64      `json:"Usn"`
 	IsDeleted        bool       `json:"IsDeleted,omitempty"`
 	IsDirty          bool       `json:"IsDirty"`

@@ -1,6 +1,8 @@
 # AI 助手（开发中）
 
-AI Agent 在 Gemsnote 服务端运行。Desktop 通过 API2 使用功能，不保存模型密钥；离线不可用。服务端须启用 AI 并运行独立 AI worker，配置见[服务端 AI 文档](https://github.com/gemsnote/gemsnote/blob/main/docs/development/AI.md)。
+私有笔记或继承私有笔记本的笔记在本地界面显示锁标记。私有开关通过 API2 更新服务端，返回的新 USN 同步写入 SQLite 缓存；离线或尚未上传到服务端的对象不能切换私有状态。同步时按账户和服务端对象 ID 更新缓存。私有笔记使用客户端 Agent 和服务端模型代理，每次读取正文或重发含该笔记的对话历史都单独要求授权；服务端旧任务式 Agent 对私有笔记直接拒绝读取。
+
+普通笔记的任务式 AI Agent 在 Gemsnote 服务端运行；私有笔记改用客户端 Agent，服务端只代理模型调用。Desktop 通过 API2 使用功能，不保存模型密钥；离线不可用。任务式 Agent 需要服务端 AI worker，配置见[服务端 AI 文档](https://github.com/gemsnote/gemsnote/blob/main/docs/development/AI.md)。
 
 ## 正文片段
 
