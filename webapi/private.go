@@ -3,11 +3,17 @@ package webapi
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 )
 
 func (h *Handler) setPrivate(w http.ResponseWriter, r *http.Request, kind string) {
 	user := h.requireUser(w)
 	if user == nil {
+		return
+	}
+	private, err := strconv.ParseBool(h.form(r, "private"))
+	if err != nil {
+		h.fail(w, "invalidRequest")
 		return
 	}
 	key := "noteId"
@@ -31,7 +37,6 @@ func (h *Handler) setPrivate(w http.ResponseWriter, r *http.Request, kind string
 		h.fail(w, "offline")
 		return
 	}
-	private := h.form(r, "private") == "true"
 	data, _, status, err := h.Proxy.callJSON(http.MethodPost, "/api2/"+kind+"/private", map[string]any{key: remote, "private": private, "usn": usn})
 	if err != nil {
 		h.fail(w, "offline")
