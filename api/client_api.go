@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"mime"
 	"os"
@@ -97,7 +98,7 @@ func (c *Client) GetLastSyncState() (*LastSyncStateResponse, error) {
 		if c.Context().Err() != nil {
 			break
 		}
-		if err == nil && resp.StatusCode() < 500 {
+		if errors.Is(err, ErrNotLoggedIn) || err == nil && resp.StatusCode() < 500 {
 			break
 		}
 		if attempt < 3 {
@@ -179,7 +180,7 @@ func (c *Client) GetSyncNotesWithContent(afterUsn int64, maxEntry int) ([]*model
 		if c.Context().Err() != nil {
 			break
 		}
-		if err == nil && resp.StatusCode() < 500 {
+		if errors.Is(err, ErrNotLoggedIn) || err == nil && resp.StatusCode() < 500 {
 			break
 		}
 		if attempt < 3 {
@@ -220,6 +221,9 @@ func (c *Client) GetSyncTags(afterUsn int64, maxEntry int) ([]*models.Tag, error
 }
 
 func checkSyncListResponse(status int, body []byte) error {
+	if err := authenticationError(status, body); err != nil {
+		return err
+	}
 	trimmed := strings.TrimSpace(string(body))
 	if status < 200 || status >= 300 || !strings.HasPrefix(trimmed, "[") {
 		return fmt.Errorf("sync list request failed (HTTP %d): %s", status, trimmed)
@@ -235,7 +239,7 @@ func (c *Client) GetNoteContent(noteID string) (string, error) {
 		if c.Context().Err() != nil {
 			break
 		}
-		if err == nil && (resp.StatusCode() < 500 || attempt == 3) {
+		if errors.Is(err, ErrNotLoggedIn) || err == nil && (resp.StatusCode() < 500 || attempt == 3) {
 			break
 		}
 		if attempt < 3 {

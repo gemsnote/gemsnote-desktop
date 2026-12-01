@@ -350,7 +350,7 @@ func (a *App) resetSync(requireEmpty bool) map[string]interface{} {
 		return syncFailure(err)
 	}
 	defer func() {
-		if a.endSyncOperation(op) {
+		if a.endSyncOperation(op, err) {
 			delete(result, "Msg")
 			result["Ok"], result["Cancelled"] = true, true
 		}
@@ -375,8 +375,8 @@ func (a *App) resetSync(requireEmpty bool) map[string]interface{} {
 	client.SetContext(op.ctx)
 	client.SetHost(user.Host)
 	client.SetToken(user.Token)
-	if _, err := client.GetLastSyncState(); err != nil {
-		result["Msg"] = fmt.Sprintf("server unavailable before reset: %v", err)
+	if _, err = client.GetLastSyncState(); err != nil {
+		result["Msg"] = syncFailure(err)["Msg"]
 		return result
 	}
 	accountID := db.SharedAccountID(user.Host, user.ID)
@@ -957,7 +957,7 @@ func (a *App) FullSync() map[string]interface{} {
 	}
 }
 
-func (a *App) IncrSync() map[string]interface{} {
+func (a *App) IncrSync() (result map[string]interface{}) {
 	if !a.sessionLive.Load() {
 		return map[string]interface{}{"Ok": true, "Skipped": "notLoggedIn"}
 	}
@@ -968,15 +968,18 @@ func (a *App) IncrSync() map[string]interface{} {
 	if err != nil {
 		return syncFailure(err)
 	}
-	defer a.endSyncOperation(op)
+	defer func() {
+		if a.endSyncOperation(op, err) {
+			result = map[string]interface{}{"Ok": true, "Cancelled": true}
+		}
+		a.emitSyncFinished(result)
+	}()
 	info, err := a.sync.IncrSync()
 	if err != nil {
-		result := syncFailure(err)
-		a.emitSyncFinished(result)
-		return result
+		return syncFailure(err)
 	}
 
-	result := map[string]interface{}{
+	result = map[string]interface{}{
 		"Ok": true,
 		"Notebook": map[string]interface{}{
 			"Adds":          info.Notebook.Adds,
@@ -995,7 +998,6 @@ func (a *App) IncrSync() map[string]interface{} {
 			"Adds": info.Tag.Adds,
 		},
 	}
-	a.emitSyncFinished(result)
 	return result
 }
 
@@ -1005,7 +1007,7 @@ func (a *App) runFullSync(force bool) (err error) {
 		return err
 	}
 	defer func() {
-		if a.endSyncOperation(op) {
+		if a.endSyncOperation(op, err) {
 			err = context.Canceled
 		}
 	}()
@@ -1026,7 +1028,7 @@ func (a *App) runFullSyncInfo() (info *models.SyncInfo, err error) {
 		return nil, err
 	}
 	defer func() {
-		if a.endSyncOperation(op) {
+		if a.endSyncOperation(op, err) {
 			err = context.Canceled
 		}
 	}()

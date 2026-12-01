@@ -2,6 +2,7 @@ package sync
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -27,11 +28,17 @@ func (s *SyncService) sendChanges(syncInfo *models.SyncInfo) error {
 	var firstErr error
 
 	if err := s.sendNotebookChanges(userID, syncInfo, true); err != nil {
+		if errors.Is(err, api.ErrNotLoggedIn) {
+			return err
+		}
 		logrus.Errorf("Send notebook changes error: %v", err)
 		firstErr = err
 	}
 
 	if err := s.sendNoteChanges(userID, syncInfo); err != nil {
+		if errors.Is(err, api.ErrNotLoggedIn) {
+			return err
+		}
 		logrus.Errorf("Send note changes error: %v", err)
 		if firstErr == nil {
 			firstErr = err
@@ -39,6 +46,9 @@ func (s *SyncService) sendChanges(syncInfo *models.SyncInfo) error {
 	}
 
 	if err := s.sendTagChanges(userID, syncInfo); err != nil {
+		if errors.Is(err, api.ErrNotLoggedIn) {
+			return err
+		}
 		logrus.Errorf("Send tag changes error: %v", err)
 		if firstErr == nil {
 			firstErr = err
@@ -135,6 +145,9 @@ func (s *SyncService) sendNotebookChanges(userID string, syncInfo *models.SyncIn
 			} else if apiErr == nil {
 				apiErr = fmt.Errorf("delete notebook failed")
 			}
+			if errors.Is(apiErr, api.ErrNotLoggedIn) {
+				return apiErr
+			}
 			if apiErr != nil && firstErr == nil {
 				firstErr = apiErr
 			}
@@ -154,6 +167,9 @@ func (s *SyncService) sendNotebookChanges(userID string, syncInfo *models.SyncIn
 		}
 
 		if apiErr != nil {
+			if errors.Is(apiErr, api.ErrNotLoggedIn) {
+				return apiErr
+			}
 			logrus.Errorf("API error for notebook %s: %v", nb.NotebookID, apiErr)
 			if firstErr == nil {
 				firstErr = apiErr
@@ -273,6 +289,9 @@ func (s *SyncService) sendNoteChanges(userID string, syncInfo *models.SyncInfo) 
 				noteCopy := s.prepareNoteForUpload(note)
 				serverNote, apiErr := s.api.AddNote(noteCopy)
 				if apiErr != nil {
+					if errors.Is(apiErr, api.ErrNotLoggedIn) {
+						return apiErr
+					}
 					logrus.Errorf("Add note error: %v", apiErr)
 					if firstErr == nil {
 						firstErr = apiErr
@@ -295,6 +314,9 @@ func (s *SyncService) sendNoteChanges(userID string, syncInfo *models.SyncInfo) 
 		} else if note.LocalIsDelete {
 			resp, apiErr := s.api.DeleteTrash(note)
 			if apiErr != nil {
+				if errors.Is(apiErr, api.ErrNotLoggedIn) {
+					return apiErr
+				}
 				logrus.Errorf("Delete note error: %v", apiErr)
 				if firstErr == nil {
 					firstErr = apiErr
@@ -313,6 +335,9 @@ func (s *SyncService) sendNoteChanges(userID string, syncInfo *models.SyncInfo) 
 			noteCopy := s.prepareNoteForUpload(note)
 			serverNote, apiErr := s.api.UpdateNote(noteCopy)
 			if apiErr != nil {
+				if errors.Is(apiErr, api.ErrNotLoggedIn) {
+					return apiErr
+				}
 				// Upload happens before pull to protect offline work. When the
 				// server USN has advanced, resolve that conflict immediately so
 				// it does not abort the entire sync before remote changes can be
@@ -644,6 +669,9 @@ func (s *SyncService) sendTagChanges(userID string, syncInfo *models.SyncInfo) e
 		if !tag.LocalIsDelete {
 			serverTag, apiErr := s.api.AddTag(tag.Tag)
 			if apiErr != nil {
+				if errors.Is(apiErr, api.ErrNotLoggedIn) {
+					return apiErr
+				}
 				logrus.Errorf("Add tag error: %v", apiErr)
 				if firstErr == nil {
 					firstErr = apiErr
@@ -659,6 +687,9 @@ func (s *SyncService) sendTagChanges(userID string, syncInfo *models.SyncInfo) e
 		} else {
 			resp, apiErr := s.api.DeleteTag(tag)
 			if apiErr != nil {
+				if errors.Is(apiErr, api.ErrNotLoggedIn) {
+					return apiErr
+				}
 				logrus.Errorf("Delete tag error: %v", apiErr)
 				if firstErr == nil {
 					firstErr = apiErr

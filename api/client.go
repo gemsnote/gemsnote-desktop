@@ -150,6 +150,9 @@ func (c *Client) getWithClientContext(ctx context.Context, client *resty.Client,
 	if resp.IsError() {
 		logrus.Errorf("API GET %s failed: status=%d body=%s", path, resp.StatusCode(), strings.TrimSpace(resp.String()))
 	}
+	if err := authenticationError(resp.StatusCode(), resp.Body()); err != nil {
+		return nil, err
+	}
 	return resp, nil
 }
 
@@ -194,6 +197,9 @@ func (c *Client) postWithClient(client *resty.Client, path string, data interfac
 	logrus.Debugf("API POST %s status: %d", path, resp.StatusCode())
 	if resp.IsError() {
 		logrus.Errorf("API POST %s failed: status=%d body=%s", path, resp.StatusCode(), strings.TrimSpace(resp.String()))
+	}
+	if err := authenticationError(resp.StatusCode(), resp.Body()); err != nil {
+		return nil, err
 	}
 	return resp, nil
 }
@@ -277,5 +283,8 @@ func (c *Client) postFiles(path string, formData map[string]string, files map[st
 	}
 
 	logrus.Debugf("API POST files %s status: %d", path, resp.StatusCode())
+	if err := authenticationError(resp.StatusCode(), resp.Body()); err != nil {
+		return nil, err
+	}
 	return resp, nil
 }

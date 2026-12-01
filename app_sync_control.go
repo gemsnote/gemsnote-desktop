@@ -4,14 +4,18 @@ import (
 	"context"
 	"errors"
 
+	"github.com/gemsnote/gemsnote/api"
+	"github.com/sirupsen/logrus"
+
 	syncservice "github.com/gemsnote/gemsnote/sync"
 )
 
 type syncOperation struct {
-	id     uint64
-	ctx    context.Context
-	cancel context.CancelFunc
-	done   chan struct{}
+	id                  uint64
+	ctx                 context.Context
+	cancel              context.CancelFunc
+	done                chan struct{}
+	userID, host, token string
 }
 
 // Registration and session shutdown share a lock: no old-session operation
@@ -28,6 +32,9 @@ func (a *App) beginSyncOperation(mode string) (*syncOperation, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	a.syncSequence++
 	op := &syncOperation{id: a.syncSequence, ctx: ctx, cancel: cancel, done: make(chan struct{})}
+	if user, _ := a.db.GetActiveUser(); user != nil {
+		op.userID, op.host, op.token = user.ID, user.Host, user.Token
+	}
 	a.syncOperation = op
 	a.sync.SetContext(ctx)
 	a.beginSyncProgress(mode)
@@ -37,10 +44,27 @@ func (a *App) beginSyncOperation(mode string) (*syncOperation, error) {
 	return op, nil
 }
 
-func (a *App) endSyncOperation(op *syncOperation) bool {
+func (a *App) endSyncOperation(op *syncOperation, failure ...error) bool {
 	a.syncControlMu.Lock()
 	defer a.syncControlMu.Unlock()
 	cancelled := op.ctx.Err() != nil
+	staleAuth := false
+	if !cancelled && len(failure) > 0 && errors.Is(failure[0], api.ErrNotLoggedIn) {
+		expired, err := a.db.ExpireSession(op.userID, op.host, op.token)
+		if err != nil {
+			logrus.Errorf("Expire local login session: %v", err)
+		}
+		if expired {
+			a.sessionLive.Store(false)
+			a.syncBlocked = true
+			a.stopNativeAIStreams()
+			a.sync.StopBackgroundDownloads()
+			a.sharedSync.SuspendAndWait()
+			a.api.SetToken("")
+			a.api.SetHost("")
+		}
+		staleAuth = !expired && err == nil
+	}
 	if cancelled {
 		a.SetAutoSyncPaused(true)
 		a.sync.StopBackgroundDownloads()
@@ -50,7 +74,7 @@ func (a *App) endSyncOperation(op *syncOperation) bool {
 	a.syncOperation = nil
 	a.syncRunMu.Unlock()
 	close(op.done)
-	return cancelled
+	return cancelled || staleAuth
 }
 
 // CancelSync waits for the specific operation's writers to stop. A delayed
@@ -87,6 +111,9 @@ func (a *App) stopSessionSync() {
 }
 
 func syncFailure(err error) map[string]interface{} {
+	if errors.Is(err, api.ErrNotLoggedIn) {
+		return map[string]interface{}{"Ok": false, "Msg": "NOTLOGIN"}
+	}
 	if errors.Is(err, context.Canceled) {
 		return map[string]interface{}{"Ok": true, "Cancelled": true}
 	}
