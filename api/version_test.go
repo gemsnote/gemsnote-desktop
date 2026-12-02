@@ -1,6 +1,9 @@
 package api
 
-import "testing"
+import (
+	"fmt"
+	"testing"
+)
 
 func TestCompareVersions(t *testing.T) {
 	for _, tc := range []struct {
@@ -20,10 +23,15 @@ func TestCompareVersions(t *testing.T) {
 }
 
 func TestServerVersionNotice(t *testing.T) {
+	var major, minor, patch int
+	if _, err := fmt.Sscanf(ClientVersion, "%d.%d.%d", &major, &minor, &patch); err != nil {
+		t.Fatal(err)
+	}
+	newerClient := fmt.Sprintf("%d.%d.%d", major, minor, patch+1)
 	if got := ServerVersionNotice(&ServerVersion{Server: "gemsnote", Version: "1.1.0"}, nil); got != "" {
 		t.Fatalf("compatible server notice = %q", got)
 	}
-	if got := ServerVersionNotice(&ServerVersion{Server: "gemsnote", Version: "1.1.0", MinVersion: "1.2.0"}, nil); got != "clientUpgradeRequired" {
+	if got := ServerVersionNotice(&ServerVersion{Server: "gemsnote", Version: "1.1.0", MinVersion: newerClient}, nil); got != "clientUpgradeRequired" {
 		t.Fatalf("minimum version notice = %q", got)
 	}
 	if got := ServerVersionNotice(&ServerVersion{Server: "gemsnote", Version: "1.0.0"}, nil); got != "serverUpgradeRequired" {
