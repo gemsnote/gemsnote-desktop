@@ -214,6 +214,51 @@ func aiRemoteUser(t *testing.T, e *testEnv, host string) (string, string) {
 	return userID, book
 }
 
+func TestClientAISaveStaysLocalAndPreservesResourceProtection(t *testing.T) {
+	e := newTestEnv(t)
+	_, book := aiRemoteUser(t, e, "http://127.0.0.1:1")
+	id := utils.ObjectId()
+	params := url.Values{"noteId": {id}, "notebookId": {book}, "isNew": {"true"}, "title": {"AI note"}, "content": {"original"}, "isMarkdown": {"true"}, "blockExternalMedia": {"true"}}
+	_, body := e.post(t, "/api2/web/save", params)
+	if !strings.Contains(string(body), `"Content":"original"`) {
+		t.Fatal("local AI note creation failed", string(body))
+	}
+	note, err := e.db.GetNote(id)
+	if err != nil || note == nil || !note.BlockExternalMedia || !note.IsDirty {
+		t.Fatal("AI protection or pending changes not persisted", note, err)
+	}
+	params.Del("isNew")
+	params.Set("usn", "0")
+	params.Set("expectedLocalUsn", "0")
+	params.Set("blockExternalMedia", "false")
+	params.Set("content", "updated")
+	_, body = e.post(t, "/api2/web/save", params)
+	if !strings.Contains(string(body), `"Content":"updated"`) {
+		t.Fatal("local AI save failed", string(body))
+	}
+	note, err = e.db.GetNote(id)
+	if err != nil || note == nil || note.Content != "updated" || !note.BlockExternalMedia || !note.ContentIsDirty {
+		t.Fatal("ordinary save removed AI protection", note, err)
+	}
+	params.Set("expectedLocalUsn", "1")
+	params.Set("content", "stale overwrite")
+	_, body = e.post(t, "/api2/web/save", params)
+	if !strings.Contains(string(body), `"Msg":"conflict"`) {
+		t.Fatal("stale AI save accepted", string(body))
+	}
+	note, _ = e.db.GetNote(id)
+	if note == nil || note.Content != "updated" {
+		t.Fatal("conflicting save changed content")
+	}
+	params.Del("expectedLocalUsn")
+	params.Set("usn", "1")
+	params.Set("content", "ordinary offline edit")
+	_, body = e.post(t, "/api2/web/save", params)
+	if !strings.Contains(string(body), `"Content":"ordinary offline edit"`) {
+		t.Fatal("AI version check affected ordinary offline saves", string(body))
+	}
+}
+
 func TestAIProxyUsesCapturedAccountAndKeepsJSON(t *testing.T) {
 	e := newTestEnv(t)
 	remoteNote := utils.ObjectId()

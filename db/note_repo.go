@@ -345,9 +345,9 @@ func (d *Database) UpdateNote(note *models.Note) error {
 	_, err := d.db.Exec(`
 		UPDATE notes SET
 			title = ?, content = ?, desc = ?, tags = ?, is_markdown = ?,
-			is_dirty = ?, content_is_dirty = ?, local_edited_time = ?
+			is_dirty = ?, content_is_dirty = ?, local_edited_time = ?, block_external_media=block_external_media OR ?
 		WHERE note_id = ?
-	`, note.Title, note.Content, note.Desc, string(tagsJSON), note.IsMarkdown, note.IsDirty, note.ContentIsDirty, time.Now().Unix(), note.NoteID)
+	`, note.Title, note.Content, note.Desc, string(tagsJSON), note.IsMarkdown, note.IsDirty, note.ContentIsDirty, time.Now().Unix(), note.BlockExternalMedia, note.NoteID)
 	return err
 }
 

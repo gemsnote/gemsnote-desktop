@@ -455,19 +455,20 @@ func (h *Handler) save(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		note := &models.Note{
-			ID:          utils.ObjectId(),
-			NoteID:      noteID,
-			NotebookID:  notebookID,
-			UserID:      user.ID,
-			Title:       title,
-			Content:     content,
-			Desc:        excerpt(content, 150),
-			Tags:        tags,
-			IsMarkdown:  isMarkdown,
-			IsDirty:     true,
-			LocalIsNew:  true,
-			CreatedTime: &created,
-			UpdatedTime: &updated,
+			ID:                 utils.ObjectId(),
+			NoteID:             noteID,
+			NotebookID:         notebookID,
+			UserID:             user.ID,
+			Title:              title,
+			Content:            content,
+			Desc:               excerpt(content, 150),
+			Tags:               tags,
+			IsMarkdown:         isMarkdown,
+			BlockExternalMedia: h.form(r, "blockExternalMedia") == "true",
+			IsDirty:            true,
+			LocalIsNew:         true,
+			CreatedTime:        &created,
+			UpdatedTime:        &updated,
 		}
 		if h.form(r, "updatedTime") != "" {
 			note.ImportedUpdatedTime = &updated
@@ -487,6 +488,16 @@ func (h *Handler) save(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, "notExists")
 		return
 	}
+	// AI writes opt into a local snapshot check. Ordinary offline saves keep
+	// their existing behavior; remote USN conflicts are resolved during sync.
+	if r.Form.Has("expectedLocalUsn") {
+		expected, err := strconv.ParseInt(h.form(r, "expectedLocalUsn"), 10, 64)
+		if err != nil || expected != note.Usn {
+			h.fail(w, "conflict")
+			return
+		}
+	}
+	note.BlockExternalMedia = note.BlockExternalMedia || h.form(r, "blockExternalMedia") == "true"
 	if !r.Form.Has("isMarkdown") {
 		isMarkdown = note.IsMarkdown
 	}

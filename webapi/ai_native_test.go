@@ -25,6 +25,83 @@ func TestNativeAIFrameValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeClientProxyStreamsAndCancelsOnAccountSwitch(t *testing.T) {
+	e := newTestEnv(t)
+	started, stopped := make(chan struct{}, 1), make(chan struct{}, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api2/ai/proxy" || r.Method != "POST" || r.Header.Get("Accept") != "text/event-stream" || r.Header.Get("Authorization") == "" {
+			t.Error("invalid proxy request")
+		}
+		var payload map[string]any
+		if json.NewDecoder(r.Body).Decode(&payload) != nil || payload["conversationId"] != "fixture" {
+			t.Error("proxy changed JSON body")
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "event: delta\ndata: {\"text\":\"partial\"}\n\n")
+		w.(http.Flusher).Flush()
+		started <- struct{}{}
+		<-r.Context().Done()
+		stopped <- struct{}{}
+	}))
+	defer server.Close()
+	uid, _ := aiRemoteUser(t, e, server.URL)
+	events := make(chan AIStreamEvent, 8)
+	cancel, err := e.handler.NativeAIProxy(context.Background(), `{"conversationId":"fixture","messages":[]}`, func(event AIStreamEvent) { events <- event })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	select {
+	case event := <-events:
+		if event.Type != "delta" {
+			t.Fatal(event)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("proxy buffered streaming output")
+	}
+	<-started
+	u, _ := e.db.GetUser(uid)
+	u.Token = "renewed"
+	e.db.UpdateUser(u)
+	select {
+	case <-stopped:
+	case <-time.After(2 * time.Second):
+		t.Fatal("proxy survived account change")
+	}
+	select {
+	case event := <-events:
+		if event.Type != "transportEnd" {
+			t.Fatal(event)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("native proxy never completed")
+	}
+}
+
+func TestNativeClientProxyAcceptsFinalResult(t *testing.T) {
+	e := newTestEnv(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "event: result\ndata: {\"message\":{\"role\":\"assistant\",\"content\":\"complete\"}}\n\n")
+	}))
+	defer server.Close()
+	aiRemoteUser(t, e, server.URL)
+	events := make(chan AIStreamEvent, 4)
+	cancel, err := e.handler.NativeAIProxy(context.Background(), `{"messages":[]}`, func(event AIStreamEvent) { events <- event })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	select {
+	case event := <-events:
+		if event.Type != "result" || !strings.Contains(string(event.Data), "complete") {
+			t.Fatal(event)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("missing proxy result")
+	}
+}
 func TestNativeAIStreamsBeforeEOFAndCancelsOnAccountChange(t *testing.T) {
 	e := newTestEnv(t)
 	requested := make(chan struct{}, 1)

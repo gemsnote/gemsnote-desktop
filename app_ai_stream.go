@@ -16,6 +16,18 @@ type nativeAIStreams struct {
 }
 
 func (a *App) StartAIStream(id, cursor, streamID string) map[string]any {
+	return a.startNativeAIStream(streamID, func(ctx context.Context, emit func(webapi.AIStreamEvent)) (context.CancelFunc, error) {
+		return a.nativeAI.handler.NativeAIStream(ctx, id, cursor, emit)
+	})
+}
+
+func (a *App) StartAIProxy(payload, streamID string) map[string]any {
+	return a.startNativeAIStream(streamID, func(ctx context.Context, emit func(webapi.AIStreamEvent)) (context.CancelFunc, error) {
+		return a.nativeAI.handler.NativeAIProxy(ctx, payload, emit)
+	})
+}
+
+func (a *App) startNativeAIStream(streamID string, start func(context.Context, func(webapi.AIStreamEvent)) (context.CancelFunc, error)) map[string]any {
 	if a.ctx == nil || a.nativeAI.handler == nil {
 		return map[string]any{"Ok": false, "Msg": "aiUnavailable"}
 	}
@@ -35,7 +47,7 @@ func (a *App) StartAIStream(id, cursor, streamID string) map[string]any {
 	}
 	a.nativeAI.active[streamID] = entry
 	a.nativeAI.mu.Unlock()
-	_, err := a.nativeAI.handler.NativeAIStream(ctx, id, cursor, func(event webapi.AIStreamEvent) {
+	_, err := start(ctx, func(event webapi.AIStreamEvent) {
 		a.nativeAI.mu.Lock()
 		current := a.nativeAI.active[streamID] == entry && ctx.Err() == nil
 		if event.Type == "transportEnd" && a.nativeAI.active[streamID] == entry {

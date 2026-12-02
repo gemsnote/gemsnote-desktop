@@ -84,6 +84,65 @@ func (h *Handler) NativeAIStream(ctx context.Context, id, cursor string, emit fu
 	}()
 	return cancel, nil
 }
+
+// NativeAIProxy streams one client-agent model round through Wails events.
+// It executes no note tools; those remain local bridge requests after consent.
+func (h *Handler) NativeAIProxy(ctx context.Context, payload string, emit func(AIStreamEvent)) (context.CancelFunc, error) {
+	if len(payload) == 0 || len(payload) > 2*1024*1024 || !json.Valid([]byte(payload)) || emit == nil {
+		return nil, errors.New("aiInvalidTask")
+	}
+	user := h.activeUser()
+	if user == nil || user.IsLocal || user.Token == "" {
+		return nil, errors.New("NOTLOGIN")
+	}
+	streamCtx, cancel := h.aiAccountContext((&http.Request{}).WithContext(ctx), user)
+	go func() {
+		defer cancel()
+		defer emit(AIStreamEvent{Type: "transportEnd", Data: json.RawMessage(`{}`)})
+		send := func(event AIStreamEvent) error {
+			if streamCtx.Err() != nil || !h.sameAIAccount(user) {
+				return context.Canceled
+			}
+			emit(event)
+			return nil
+		}
+		fail := func(code string) {
+			raw, _ := json.Marshal(map[string]string{"code": code})
+			_ = send(AIStreamEvent{Type: "error", Data: raw})
+		}
+		response, err := h.aiRemote(streamCtx, user, http.MethodPost, "/api2/ai/proxy", "", []byte(payload))
+		if err != nil {
+			if streamCtx.Err() == nil {
+				fail("aiProviderUnavailable")
+			}
+			return
+		}
+		defer response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			if response.StatusCode == http.StatusUnauthorized {
+				fail("NOTLOGIN")
+				return
+			}
+			var result struct{ Msg string }
+			_ = json.NewDecoder(io.LimitReader(response.Body, 65536)).Decode(&result)
+			switch result.Msg {
+			case "aiTaskLimit", "aiProfileConflict", "aiInvalidProfile", "aiContextTooLarge", "aiUnavailable", "aiProviderUnavailable", "NOTLOGIN":
+				fail(result.Msg)
+			default:
+				fail("aiProviderUnavailable")
+			}
+			return
+		}
+		if !strings.HasPrefix(response.Header.Get("Content-Type"), "text/event-stream") {
+			fail("aiInvalidProviderResponse")
+			return
+		}
+		if err = readNativeAIEvents(response.Body, send); err != nil && streamCtx.Err() == nil {
+			fail("aiEventsUnavailable")
+		}
+	}()
+	return cancel, nil
+}
 func readNativeAIEvents(reader io.Reader, emit func(AIStreamEvent) error) error {
 	const limit = 4 * 1024 * 1024
 	limited := &io.LimitedReader{R: reader, N: limit + 1}
@@ -105,7 +164,7 @@ func readNativeAIEvents(reader io.Reader, emit func(AIStreamEvent) error) error 
 					return errAIStream
 				}
 				switch event.Type {
-				case "status", "delta", "tool", "snapshot", "end", "error":
+				case "status", "delta", "tool", "snapshot", "end", "error", "result":
 				default:
 					return errAIStream
 				}

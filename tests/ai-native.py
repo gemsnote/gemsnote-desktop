@@ -124,27 +124,28 @@ def main():
         click(button({"AI assistant","AI 助手"}))
         prompt=wait(lambda:find({"Message to AI","给 AI 的消息"},{"entry","text"}))
         type_text(prompt,"NATIVE_STREAM_FIXTURE")
-        click(button({"Send","发送"}))
+        subprocess.run([str(tools/"xdotool"),"key","Return"],env=env,check=True,stdout=log,stderr=log)
         print("AI native: AI request submitted through the actual webview",flush=True)
-        wait(lambda:find({"AI response","AI 回答"}))
-        sessions=api("/api2/ai/sessions?noteId="+manifest["NoteID"])["Sessions"]
-        active=next(item["activeRunId"] for item in sessions if item.get("activeRunId"))
-        assert api("/api2/ai/runs/"+active)["Run"]["status"]=="running","Native text appeared only after buffering the entire response"
         wait(lambda:find({"Accept and save","接受并保存"},{"push button","button"}))
-        completed=api("/api2/ai/runs/"+active)["Run"]
-        assert completed["status"]=="awaiting_approval" and completed["answer"]=="Native streaming begun"
         assert document()["Content"]==initial["Content"],"Native proposal wrote without confirmation"
         click(button({"Accept and save","接受并保存"}))
+        wait(lambda:find({"Harness completed"}))
+        cache=root/"config/gemsnote/gemsnote.db"
+        assert cache.is_file()
+        def local_note():
+            with sqlite3.connect("file:"+str(cache)+"?mode=ro",uri=True) as database:
+                return database.execute("SELECT content,usn,is_dirty,content_is_dirty,block_external_media FROM notes WHERE server_note_id=?",(manifest["NoteID"],)).fetchone()
+        local=wait(lambda:local_note())
+        assert local[0]=="# AI HTTP body" and local[2:]==(1,1,1),"Native approval did not save a protected dirty note to SQLite"
+        assert api("/api2/ai/sessions?noteId="+manifest["NoteID"])["Sessions"]==[],"Native assistant used the old server-task interface"
+        click(button({"Sync now","立即同步"}))
         wait(lambda:document()["Content"]=="# AI HTTP body")
         wait(lambda:find({"AI HTTP body"},{"heading"}))
         result=document()
         assert result["Note"]["Usn"]>initial["Note"]["Usn"] and result["BlockExternalMedia"]
-        cache=root/"config/gemsnote/gemsnote.db"
-        assert cache.is_file()
-        with sqlite3.connect("file:"+str(cache)+"?mode=ro",uri=True) as database:
-            local=database.execute("SELECT content,usn,is_dirty,content_is_dirty,block_external_media FROM notes WHERE server_note_id=?",(manifest["NoteID"],)).fetchone()
+        local=wait(lambda:local_note() if local_note()[2:]==(0,0,1) else None)
         assert local and local[0]=="# AI HTTP body" and local[1]==result["Note"]["Usn"] and local[2:]==(0,0,1),"Native approval did not refresh the real SQLite cache"
-        print("AI native Wails/WebKit: actual login, initial sync, live partial SSE before task completion, explicit approval, server USN and SQLite refresh passed",flush=True)
+        print("AI native Wails/WebKit: actual login, initial sync, new client harness/proxy, explicit approval, protected local save and explicit upload passed",flush=True)
     except BaseException:
         # Only seeded fixture data can be visible. Preserve a single screenshot,
         # never the SQLite credential cache or the private Xauthority file.

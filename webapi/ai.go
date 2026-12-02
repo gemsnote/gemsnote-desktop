@@ -145,6 +145,9 @@ func (h *Handler) aiRemote(ctx context.Context, user *models.User, method, path,
 	req.Header.Set("Authorization", "Bearer "+user.Token)
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
+	if path == "/api2/ai/proxy" {
+		req.Header.Set("Accept", "text/event-stream")
+	}
 	client := http.Client{Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	if path == "/api2/ai/proxy" {
 		client.Timeout = 5 * time.Minute
@@ -320,7 +323,7 @@ func (h *Handler) aiForward(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer response.Body.Close()
-	if strings.HasSuffix(r.URL.Path, "/events") && response.StatusCode == 200 {
+	if (strings.HasSuffix(r.URL.Path, "/events") || r.URL.Path == "/api2/ai/proxy") && response.StatusCode == 200 && strings.HasPrefix(response.Header.Get("Content-Type"), "text/event-stream") {
 		if !h.sameAIAccount(user) {
 			h.fail(w, "aiUnavailable")
 			return
