@@ -12,6 +12,7 @@ import (
 type ServerVersion struct {
 	Server     string `json:"server"`
 	Version    string `json:"version"`
+	AppVersion string `json:"app_version"`
 	MinVersion string `json:"min_version"`
 }
 

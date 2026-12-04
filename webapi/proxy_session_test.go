@@ -27,7 +27,7 @@ func TestSystemVersionIsProxiedWithoutRemoteSession(t *testing.T) {
 		switch r.URL.Path {
 		case "/api2/system/version":
 			w.Header().Set("Content-Type", "application/json")
-			w.Write([]byte(`{"server":"gemsnote","version":"1.1.0","min_version":"1.1.0"}`))
+			w.Write([]byte(`{"server":"gemsnote","version":"2.0.0","app_version":"2.0.0","min_version":"1.1.0"}`))
 		case "/api2/auth/login":
 			logins.Add(1)
 			w.Write([]byte(api2LoginResponse("admin")))
@@ -41,7 +41,7 @@ func TestSystemVersionIsProxiedWithoutRemoteSession(t *testing.T) {
 	e.db.SetConfig("host", server.URL)
 	e.handler.Proxy = NewServerProxy(e.db, e.handler.Files)
 	status, body := e.get(t, "/api2/system/version")
-	if status != http.StatusOK || string(body) != `{"server":"gemsnote","version":"1.1.0","min_version":"1.1.0"}` {
+	if status != http.StatusOK || string(body) != `{"server":"gemsnote","version":"2.0.0","app_version":"2.0.0","min_version":"1.1.0"}` {
 		t.Fatalf("system version response: status=%d body=%s", status, body)
 	}
 	if logins.Load() != 0 {

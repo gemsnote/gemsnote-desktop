@@ -196,6 +196,8 @@ Windows 已生成 NSIS 安装包，正式分发可进一步增加 Authenticode �
 
 ## GitHub 自动发布
 
+客户端应用与最低 API2 版本当前均为 `2.0.0`，分别在 `api/VERSION` 和 `api/API_VERSION` 维护；关于窗口的客户端版本以本地运行程序为准，不能由缓存的前端版本覆盖。
+
 Desktop 与服务端均使用不带 `v` 的 `MAJOR.MINOR.PATCH` 标签，例如 `2.0.0`。
 发布工作流会按同名 tag 分别检出服务端共享前端与 Desktop 源码，因此推送 Desktop
 标签前，确认服务端仓库已有该标签，且两者是匹配的版本。Desktop 标签必须与

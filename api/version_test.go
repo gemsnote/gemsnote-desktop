@@ -28,10 +28,10 @@ func TestServerVersionNotice(t *testing.T) {
 		t.Fatal(err)
 	}
 	newerClient := fmt.Sprintf("%d.%d.%d", major, minor, patch+1)
-	if got := ServerVersionNotice(&ServerVersion{Server: "gemsnote", Version: "1.1.0"}, nil); got != "" {
+	if got := ServerVersionNotice(&ServerVersion{Server: "gemsnote", Version: RequiredAPIVersion, AppVersion: ClientVersion}, nil); got != "" {
 		t.Fatalf("compatible server notice = %q", got)
 	}
-	if got := ServerVersionNotice(&ServerVersion{Server: "gemsnote", Version: "1.1.0", MinVersion: newerClient}, nil); got != "clientUpgradeRequired" {
+	if got := ServerVersionNotice(&ServerVersion{Server: "gemsnote", Version: RequiredAPIVersion, MinVersion: newerClient}, nil); got != "clientUpgradeRequired" {
 		t.Fatalf("minimum version notice = %q", got)
 	}
 	if got := ServerVersionNotice(&ServerVersion{Server: "gemsnote", Version: "1.0.0"}, nil); got != "serverUpgradeRequired" {
