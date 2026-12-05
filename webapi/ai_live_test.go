@@ -37,8 +37,8 @@ func TestAILiveServerBridgeAndSQLite(t *testing.T) {
 		t.Skip("isolated XDG/browser fixture currently targets Linux")
 	}
 	var fixture struct {
-		Base, Token, UserID, NoteID, RichNoteID, InitialContent, ModelURL, APIStyle, ModelID, Reasoning string
-		Browser                                                                                         bool
+		Base, Token, UserID, NoteID, RichNoteID, InitialContent, ModelURL, APIStyle, ModelID, Reasoning, MCPServiceID string
+		Browser                                                                                                       bool
 	}
 	file, err := os.Open(manifestPath)
 	if err != nil {
@@ -145,6 +145,39 @@ func TestAILiveServerBridgeAndSQLite(t *testing.T) {
 	active, err := database.GetActiveUser()
 	if err != nil || active == nil || active.ServerUserID() != fixture.UserID {
 		t.Fatal("bridge adopted the wrong remote identity")
+	}
+	if fixture.MCPServiceID != "" {
+		services := bridgeCall("/api2/mcp/services", http.MethodGet, nil)["Services"].([]any)
+		var definition map[string]any
+		for _, v := range services {
+			item := v.(map[string]any)["service"].(map[string]any)
+			if item["id"] == fixture.MCPServiceID {
+				definition = item
+				break
+			}
+		}
+		if definition == nil {
+			t.Fatal("live MCP definition missing")
+		}
+		bridgeCall("/api2/mcp/services/"+fixture.MCPServiceID+"/connection", http.MethodPut, map[string]any{"enabled": true, "version": definition["version"]})
+		tools := bridgeCall("/api2/mcp/tools", http.MethodPost, map[string]any{"serviceIds": []string{fixture.MCPServiceID}})["Tools"].([]any)
+		tool := tools[0].(map[string]any)
+		payload, _ := json.Marshal(map[string]any{"id": utils.ObjectId(), "serviceId": fixture.MCPServiceID, "tool": tool["name"], "revision": tool["revision"], "arguments": map[string]string{"text": "Desktop live MCP"}})
+		events := make(chan AIStreamEvent, 4)
+		cancel, e := handler.NativeMCPCall(ctx, string(payload), func(event AIStreamEvent) { events <- event })
+		if e != nil {
+			t.Fatal(e)
+		}
+		defer cancel()
+		select {
+		case event := <-events:
+			if event.Type != "result" || !strings.Contains(string(event.Data), "synthetic response") {
+				t.Fatal("live native MCP failed", event.Type)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("live native MCP timed out")
+		}
+		t.Log("MCP live Desktop: account enable, discovery and native call through the real API2 gateway passed")
 	}
 	// Fresh caches may reuse remote IDs. Seed valid distinct mappings to prove
 	// the real bridge/sync preserve an existing local identity instead of

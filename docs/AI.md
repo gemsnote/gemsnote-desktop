@@ -36,3 +36,13 @@ GEMSNOTE_AI_TEST_DESKTOP=true node tests/ai-harness.mjs
 ```
 
 原生流式桥接测试覆盖部分输出、最终工具结果、取消和账号切换；bridge 测试覆盖本地保存、USN、资源保护及后续同步。`tests/ai-live.mjs` 用于一次性服务端、模型测试桩和真实 SQLite 的浏览器联调，不使用实际用户数据。构建不自动调用付费模型，不升级应用版本或发布标签。
+
+## MCP 工具
+
+管理员在 Web 定义公共／个人服务。Desktop「账号 → MCP 服务」先探测当前服务端能力：公共服务直接启用，个人服务填写自己的凭据并验证后启用。凭据仅加密保存在服务端，不存入 SQLite、聊天或日志；停用可保留凭据，清除是单独操作。
+
+助手可缩小本会话的服务／工具范围，通过 `mcp_find_tools`、`mcp_call_tool` 使用同一 API2 网关。只有经管理员审核的只读工具可随只读／完全授权自动执行；未知和外部写操作始终确认。每个私有来源、每次外发均单独确认，模型读取许可不替代 MCP 外发许可。
+
+Go bridge 严格限制当前用户路由并捕获服务器、用户、token；长业务调用使用 `StartMCPCall` 和已有 `CancelAIStream` 的 Wails 原生事件通道。关闭助手、退出或切换账号停止等待并尽力取消，丢弃迟到响应。超时或丢失响应可能已经执行，不自动重试；界面保留调用 ID，可查询结果或在核对外部系统后解除等待。
+
+`webapi/mcp_test.go` 验证转发白名单、原凭据取消及原生结果。真实隔离联调由服务端工作区的 `scripts/test-ai.py` 配合 `GEMSNOTE_MCP_E2E=1 GEMSNOTE_AI_TEST_DESKTOP_LIVE=1` 启用。协议、部署与限制见[服务端 MCP](https://github.com/gemsnote/gemsnote/blob/main/docs/development/MCP.md)。

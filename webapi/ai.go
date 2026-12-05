@@ -96,6 +96,9 @@ func (h *Handler) cancelCapturedAI(run aiTrackedRun) {
 }
 
 func allowedAIPath(method, path string) bool {
+	if strings.HasPrefix(path, "/api2/mcp/") {
+		return allowedMCPPath(method, path)
+	}
 	if path == "/api2/ai/proxy" {
 		return method == http.MethodPost
 	}
@@ -302,6 +305,23 @@ func (h *Handler) aiForward(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := h.aiAccountContext(r, user)
 	defer cancel()
+	// MCP business calls may outlive a custom-scheme fetch. Cancellation uses
+	// the captured identity, never the account selected later.
+	if r.URL.Path == "/api2/mcp/calls" && r.Method == http.MethodPost {
+		var call struct {
+			ID string `json:"id"`
+		}
+		if json.Unmarshal(body, &call) != nil || !aiObjectID.MatchString(call.ID) {
+			h.fail(w, "mcpInvalidRequest")
+			return
+		}
+		stop := context.AfterFunc(ctx, func() { h.cancelCapturedMCP(*user, call.ID) })
+		defer func() {
+			if ctx.Err() == nil {
+				stop()
+			}
+		}()
+	}
 	if strings.HasSuffix(r.URL.Path, "/approve") {
 		if !h.aiMutationMu.TryLock() {
 			h.fail(w, "aiSyncRequired")

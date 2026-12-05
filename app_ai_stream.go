@@ -27,6 +27,12 @@ func (a *App) StartAIProxy(payload, streamID string) map[string]any {
 	})
 }
 
+func (a *App) StartMCPCall(payload, streamID string) map[string]any {
+	return a.startNativeAIStream(streamID, func(ctx context.Context, emit func(webapi.AIStreamEvent)) (context.CancelFunc, error) {
+		return a.nativeAI.handler.NativeMCPCall(ctx, payload, emit)
+	})
+}
+
 func (a *App) startNativeAIStream(streamID string, start func(context.Context, func(webapi.AIStreamEvent)) (context.CancelFunc, error)) map[string]any {
 	if a.ctx == nil || a.nativeAI.handler == nil {
 		return map[string]any{"Ok": false, "Msg": "aiUnavailable"}

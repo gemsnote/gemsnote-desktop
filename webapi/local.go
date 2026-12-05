@@ -200,6 +200,7 @@ func (h *Handler) bootstrap(w http.ResponseWriter) {
 		"PendingChanges":  pendingChanges,
 		"Version":         h.Version,
 		"SharedCache":     h.sharedCacheState(user),
+		"MCP":             map[string]any{"ProbeSupported": !user.IsLocal && user.Host != "" && user.Token != ""},
 		"AI":              map[string]any{"Configured": false, "Available": false, "ProbeSupported": !user.IsLocal && user.Host != "" && user.Token != ""},
 	})
 }

@@ -53,7 +53,7 @@ type Handler struct {
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if strings.HasPrefix(r.URL.Path, "/api2/ai/") || strings.HasPrefix(r.URL.Path, "/api2/desktop/ai/") {
+	if strings.HasPrefix(r.URL.Path, "/api2/mcp/") || strings.HasPrefix(r.URL.Path, "/api2/ai/") || strings.HasPrefix(r.URL.Path, "/api2/desktop/ai/") {
 		r.Body = http.MaxBytesReader(w, r.Body, 2*1024*1024)
 	}
 	if r.Method == http.MethodGet && !isGetApiPath(r.URL.Path) {
@@ -135,6 +135,7 @@ func localAIWritePath(path string) bool {
 func isGetApiPath(path string) bool {
 	for _, prefix := range []string{
 		"/api2/ai/",
+		"/api2/mcp/",
 		"/api2/desktop/about",
 		"/api2/bootstrap",
 		"/api2/web/bootstrap",
@@ -179,7 +180,7 @@ func (h *Handler) route(w http.ResponseWriter, r *http.Request) bool {
 	}
 
 	switch {
-	case strings.HasPrefix(path, "/api2/ai/"):
+	case strings.HasPrefix(path, "/api2/ai/"), strings.HasPrefix(path, "/api2/mcp/"):
 		h.aiForward(w, r)
 	case path == "/api2/desktop/ai/prepare" && method == http.MethodPost:
 		h.aiPrepare(w, r, false)
