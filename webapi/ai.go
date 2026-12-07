@@ -153,7 +153,7 @@ func (h *Handler) aiRemote(ctx context.Context, user *models.User, method, path,
 	}
 	client := http.Client{Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	if path == "/api2/ai/proxy" {
-		client.Timeout = 5 * time.Minute
+		client.Timeout = 0 // The account's saved profile policy owns request timeouts.
 	}
 	if h.Proxy != nil && h.Proxy.client != nil {
 		client.Transport = h.Proxy.client.Transport

@@ -46,10 +46,10 @@ func (a *App) startNativeAIStream(streamID string, start func(context.Context, f
 	if a.nativeAI.active == nil {
 		a.nativeAI.active = map[string]*nativeAIStream{}
 	}
-	if len(a.nativeAI.active) >= 8 || a.nativeAI.active[streamID] != nil {
+	if a.nativeAI.active[streamID] != nil {
 		a.nativeAI.mu.Unlock()
 		cancel()
-		return map[string]any{"Ok": false, "Msg": "aiTaskLimit"}
+		return map[string]any{"Ok": false, "Msg": "aiInvalidTask"}
 	}
 	a.nativeAI.active[streamID] = entry
 	a.nativeAI.mu.Unlock()

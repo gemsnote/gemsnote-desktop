@@ -126,7 +126,7 @@ func (h *Handler) NativeAIProxy(ctx context.Context, payload string, emit func(A
 			var result struct{ Msg string }
 			_ = json.NewDecoder(io.LimitReader(response.Body, 65536)).Decode(&result)
 			switch result.Msg {
-			case "aiTaskLimit", "aiProfileConflict", "aiInvalidProfile", "aiContextTooLarge", "aiUnavailable", "aiProviderUnavailable", "NOTLOGIN":
+			case "aiTaskLimit", "aiDailyQuotaExceeded", "aiConcurrencyExceeded", "aiRoundQuotaExceeded", "aiContextCapacityExceeded", "aiCompactionFailed", "aiProfileConflict", "aiInvalidProfile", "aiContextTooLarge", "aiUnavailable", "aiProviderUnavailable", "NOTLOGIN":
 				fail(result.Msg)
 			default:
 				fail("aiProviderUnavailable")
