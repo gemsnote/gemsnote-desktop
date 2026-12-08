@@ -319,25 +319,35 @@ func (h *Handler) sharedNotes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sortField := h.form(r, "sortField")
+	ascending := h.form(r, "isAsc") == "true" || h.form(r, "isAsc") == "" && sortField == "Title"
 	sort.SliceStable(list, func(i, j int) bool {
+		cmp := 0
 		switch sortField {
 		case "Title":
-			return strings.ToLower(list[i].Title) < strings.ToLower(list[j].Title)
+			cmp = strings.Compare(strings.ToLower(list[i].Title), strings.ToLower(list[j].Title))
 		case "CreatedTime":
-			return timeOrNow(list[i].CreatedTime).After(*timeOrNow(list[j].CreatedTime))
+			cmp = compareNoteTime(list[i].CreatedTime, list[j].CreatedTime)
 		default:
-			return timeOrNow(list[i].UpdatedTime).After(*timeOrNow(list[j].UpdatedTime))
+			cmp = compareNoteTime(list[i].UpdatedTime, list[j].UpdatedTime)
 		}
+		if cmp == 0 {
+			return list[i].NoteID < list[j].NoteID
+		}
+		if ascending {
+			return cmp < 0
+		}
+		return cmp > 0
 	})
 	page, _ := strconv.Atoi(h.form(r, "page"))
 	if page < 1 {
 		page = 1
 	}
-	start := (page - 1) * pageSize
+	size := h.notePageSize(r)
+	start := (page - 1) * size
 	if start > len(list) {
 		start = len(list)
 	}
-	end := start + pageSize
+	end := start + size
 	if end > len(list) {
 		end = len(list)
 	}
@@ -401,7 +411,15 @@ func (h *Handler) notes(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, "noAuth")
 		return
 	}
-	list, err := h.DB.NoteListPage(user.ID, notebookID, h.form(r, "key"), h.form(r, "tag"), h.form(r, "sort"), h.form(r, "trash") == "true", h.form(r, "starred") == "true", page, pageSize)
+	order := h.form(r, "sort")
+	if direction := h.form(r, "isAsc"); direction != "" {
+		if direction == "true" {
+			order += ":asc"
+		} else {
+			order += ":desc"
+		}
+	}
+	list, err := h.DB.NoteListPage(user.ID, notebookID, h.form(r, "key"), h.form(r, "tag"), order, h.form(r, "trash") == "true", h.form(r, "starred") == "true", page, h.notePageSize(r))
 	if err != nil {
 		h.fail(w, err.Error())
 		return
@@ -1482,4 +1500,23 @@ func (h *Handler) reorderNotebooks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.ok(w)
+}
+
+func (h *Handler) notePageSize(r *http.Request) int {
+	size, _ := strconv.Atoi(h.form(r, "pageSize"))
+	if size < 1 || size > pageSize {
+		return pageSize
+	}
+	return size
+}
+
+func compareNoteTime(a, b *time.Time) int {
+	var left, right time.Time
+	if a != nil {
+		left = *a
+	}
+	if b != nil {
+		right = *b
+	}
+	return left.Compare(right)
 }

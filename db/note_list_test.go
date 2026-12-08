@@ -51,6 +51,19 @@ func TestNoteListPagesExcludeBodiesAndKeepFilters(t *testing.T) {
 			t.Fatalf("filter result=%d want=%d err=%v", len(list), filter.want, err)
 		}
 	}
+	for _, check := range []struct {
+		order string
+		page  int
+		first string
+	}{{"Title:asc", 1, "n0000"}, {"Title:asc", 2, "n0020"}, {"Title:desc", 1, "n1000"}, {"Title:desc", 2, "n0980"}} {
+		list, err := d.NoteListPage("u", "b", "", "", check.order, false, false, check.page, 20)
+		if err != nil || len(list) != 20 {
+			t.Fatalf("20-record page: len=%d err=%v", len(list), err)
+		}
+		if list[0].NoteID != check.first {
+			t.Fatalf("%s page %d: first=%s want=%s", check.order, check.page, list[0].NoteID, check.first)
+		}
+	}
 	n, err := d.GetNote("n1000")
 	if err != nil || n == nil || n.Content == "" {
 		t.Fatal("list read damaged stored body")

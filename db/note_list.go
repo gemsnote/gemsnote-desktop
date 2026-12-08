@@ -24,11 +24,19 @@ func (d *Database) NoteListPage(userID, notebookID, key, tag, order string, tras
 	if starred {
 		clauses = append(clauses, "is_star=1")
 	}
-	sortSQL := "COALESCE(CASE WHEN is_dirty=1 THEN local_edited_time END,updated_time) DESC, note_id"
-	if order == "Title" {
-		sortSQL = "lower(title), note_id"
-	} else if order == "CreatedTime" {
-		sortSQL = "created_time DESC, note_id"
+	field, direction, _ := strings.Cut(order, ":")
+	column := "COALESCE(CASE WHEN is_dirty=1 THEN local_edited_time END,updated_time)"
+	defaultAsc := false
+	if field == "Title" {
+		column = "lower(title)"
+		defaultAsc = true
+	} else if field == "CreatedTime" {
+		column = "created_time"
+	}
+	ascending := direction == "asc" || direction == "" && defaultAsc
+	sortSQL := column + " DESC, note_id"
+	if ascending {
+		sortSQL = column + " ASC, note_id"
 	}
 	if page < 1 {
 		page = 1

@@ -638,6 +638,36 @@ func TestMoveCopyAndPagination(t *testing.T) {
 		t.Fatalf("page2 size = %d", len(page2))
 	}
 
+	for _, asc := range []string{"true", "false"} {
+		seen := map[string]bool{}
+		previous := ""
+		for page := 1; page <= 8; page++ {
+			var batch []map[string]any
+			e.postJSON(t, "/api2/web/notes", url.Values{"notebookId": {notebookID}, "page": {strconv.Itoa(page)}, "pageSize": {"20"}, "sort": {"Title"}, "isAsc": {asc}}, &batch)
+			want := 20
+			if page == 8 {
+				want = 10
+			}
+			if len(batch) != want {
+				t.Fatalf("page %d size=%d want=%d", page, len(batch), want)
+			}
+			for _, n := range batch {
+				id, title := n["NoteId"].(string), n["Title"].(string)
+				if seen[id] {
+					t.Fatalf("duplicate note across pages: %s", id)
+				}
+				seen[id] = true
+				if previous != "" && (asc == "true" && title < previous || asc == "false" && title > previous) {
+					t.Fatalf("page sort reversed: %q -> %q", previous, title)
+				}
+				previous = title
+			}
+		}
+		if len(seen) != 150 {
+			t.Fatalf("missing notes: %d", len(seen))
+		}
+	}
+
 	target := ids[0]
 	e.post(t, "/api2/note/moveNote", url.Values{"noteIds[0]": {target}, "notebookId": {otherID}})
 	var otherNotes []map[string]any

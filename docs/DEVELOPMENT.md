@@ -221,4 +221,4 @@ Desktop 复用服务端仓库的 Vue `NotePreview` / `MermaidDiagram` 组件。
 构建后在服务端仓库运行 `node frontend/tests/mermaid.mjs`，覆盖 Web 和 Desktop 界面模式。
 发布前仍须在目标平台 Wails WebView 验证；Chromium 通过不代表所有 WebKit 系统版本通过。
 
-笔记列表由 SQLite 按账号、笔记本及过滤条件分页查询，只读取列表元数据；不得为每页重复读取全部正文。长列表的虚拟渲染由共享前端实现，排序与 Shift 多选仍基于完整元数据列表。同级笔记本拖放通过本地 bridge 事务保存 Seq 并标记待同步，不改变父级。
+笔记列表由 SQLite 按账号、笔记本及过滤条件分页查询，只读取列表元数据；不得为每页重复读取全部正文。共享前端首次请求 20 条，滚动接近底部时每次追加 20 条；bridge 接受 `pageSize`（1–100，默认 100）与 `isAsc`，在 SQLite 内完成排序后分页。长列表使用虚拟渲染，Shift 多选基于已加载条目；追加不重置滚动，切换笔记本、过滤条件或排序时重新加载第一页。同级笔记本拖放通过本地 bridge 事务保存 Seq 并标记待同步，不改变父级。
