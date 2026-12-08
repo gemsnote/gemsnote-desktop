@@ -84,7 +84,7 @@ wails dev
 ## 架构约定
 
 - 历史查询由 `webapi/local.go` 的 `listHistories` 优先调用远程历史接口，失败时读取 SQLite 中的本地编辑历史；远程查询结果不在此流程落库，不应把本地历史当作服务端完整镜像。共享笔记历史查询当前返回不支持。
-- 新的服务端请求统一使用 `/api2`，编码遵循各端点合同，不得重新引入旧 `/api`。JSON、表单和 multipart 不能互换；当前同步笔记写入仍使用表单，详见[服务端 API2](https://github.com/gemsnote/gemsnote/blob/main/docs/development/API2.md)。
+- 新的服务端请求统一使用 `/api2`，编码遵循各端点合同，不得重新引入旧 `/api`。JSON、表单和 multipart 不能互换；当前同步笔记写入仍使用表单，详见[服务端 API2](https://github.com/gemsnote/gemsnote/blob/main/docs/development/API2_OPENAPI.yaml)。
 - 本地 bridge 负责 SQLite 中的笔记、笔记本、标签、附件和同步队列，保证离线使用。
 - 服务端专属功能通过 API2 代理；登录必须在线验证，注销清除本地登录状态但保留缓存。
 - 同步使用服务端 ID，不能把本地 SQLite 自增键当作服务端资源 ID。
