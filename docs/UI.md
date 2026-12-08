@@ -1,7 +1,7 @@
 # Desktop UI 约定
 
 桌面端复用服务端 Vue 前端。三栏布局、笔记本树、搜索排序、默认预览、自动保存、
-基本信息行、标签输入和树形移动选择器遵循 [Web UI 设计](https://github.com/gemsnote/gemsnote/blob/main/docs/development/UI.md)。
+基本信息行、标签输入和树形移动选择器复用服务端仓库 `frontend/src/components` 中的共享 Vue 组件。
 本文维护桌面端特有行为；本地缓存、登录和同步实现见[开发指南](DEVELOPMENT.md)。
 
 ## 导航与用户菜单
