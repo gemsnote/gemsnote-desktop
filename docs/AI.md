@@ -1,6 +1,8 @@
-# AI 助手（开发中）
+# AI 助手
 
-Desktop 与 Web 共用客户端 Agent 和同一套 Vue 助手界面。服务端只通过 `/api2/ai/proxy` 转发模型请求并管理模型配置与密钥。笔记工具在客户端执行，通过本地 bridge 访问 SQLite；AI 功能需要联网，模型密钥不保存在桌面端。服务端配置见[AI 文档](https://github.com/gemsnote/gemsnote/blob/main/docs/development/AI.md)。
+Desktop 与 Web 共用客户端 Agent 和同一套 Vue 助手界面。服务端只通过 `/api2/ai/proxy` 转发模型请求并管理模型配置与密钥。笔记工具在客户端执行，通过本地 bridge 访问 SQLite；模型密钥不保存在桌面端。服务端配置见[服务端 AI 文档](https://github.com/gemsnote/gemsnote/blob/main/docs/development/AI.md)。
+
+**AI 助手不能离线使用。** 桌面端不包含本地模型，任何一次对话都要把当前上下文经服务端代理发送给用户配置的模型供应商。断网、服务端不可达或服务端未启用 AI 时无法发送消息；离线只能查看本次会话已缓存的历史，不会排队或延迟执行，也不会自动重试。MCP 工具同样需要联网。离线可用的只有已缓存的笔记读写。
 
 ## 界面与授权
 

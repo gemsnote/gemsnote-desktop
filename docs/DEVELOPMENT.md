@@ -1,6 +1,6 @@
 # Desktop 开发与构建指南
 
-AI 功能正在开发，参见 [AI 助手与本地桥接](AI.md)。
+AI 助手已内置（需要联网，见[快速开始](QUICK_START.md#ai-助手)），实现细节见 [AI 助手与本地桥接](AI.md)。
 
 Gemsnote Desktop 使用 Go + Wails v2.12.0 构建，前端是主仓库 Vue Web UI 的构建产物，嵌入桌面应用二进制。客户端通过本地 bridge 提供离线 API，并将需要服务端处理的请求代理到 Gemsnote API2。
 
@@ -64,7 +64,7 @@ sudo apt-get install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-d
 
 ## 本地开发
 
-桌面界面及与 Web 的差异见 [桌面 UI 约定](UI.md)。本地笔记本移动 bridge 接收本地
+桌面界面复用服务端仓库的共享 Vue 组件和设计令牌，桌面端特有行为见下文。本地笔记本移动 bridge 接收本地
 笔记本 ID，标记 dirty，上传时转换为服务端 ID；不要把本地 ID 直接发送给服务端接口。
 
 在 `desktop-app` 目录执行：
