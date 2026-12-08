@@ -1,6 +1,6 @@
 # Gemsnote Desktop（珠玑笔记）
 
-Gemsnote Desktop 是基于 [Leanote Desktop](https://github.com/leanote/desktop-app) 完全重构的桌面客户端。原版实现基于 Electron；本项目改用 Go + Wails，运行性能更好、发布包体积更小，并针对 Gemsnote 重新设计了整个 UI，与 Web 端保持一致。
+Gemsnote Desktop 是 Gemsnote 的桌面客户端：以新的 Web 前端（服务端仓库 `frontend/` 里的共享 Vue 应用）为基础，用 Go + Wails 封装成原生窗口，并提供 SQLite 缓存、本地同步与原生桥接。它不是从 [Leanote Desktop](https://github.com/leanote/desktop-app)（Electron 版）改造而来；界面与设计令牌与 Web 端完全一致。
 
 客户端使用全新的 API2 与 Gemsnote 服务端通信，本地数据使用 SQLite 保存，支持离线查看和编辑，并在联网后进行同步。笔记、笔记本、标签和已下载的图片、附件保存在本机；账号及共享笔记按服务端权限工作。系统管理仅在 Web 提供，桌面端没有管理入口。
 
@@ -22,4 +22,4 @@ Gemsnote Desktop 是基于 [Leanote Desktop](https://github.com/leanote/desktop-
 
 ## 许可证
 
-本项目沿用 Leanote Desktop 的开源基础，并在本项目许可证及原项目许可证允许的范围内进行修改和分发。
+本项目采用 GNU GPL v2（见 [LICENSE](LICENSE)），与 [Gemsnote 主仓库](https://github.com/gemsnote/gemsnote) 及其上游 Leanote 项目保持一致；修改和分发时请同时遵守这些项目的许可证要求。
