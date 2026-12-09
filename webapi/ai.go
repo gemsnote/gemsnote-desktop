@@ -105,7 +105,10 @@ func allowedAIPath(method, path string) bool {
 	if path == "/api2/ai/capabilities" || path == "/api2/ai/notebooks" || path == "/api2/ai/shared-notes" || path == "/api2/ai/current-note" {
 		return method == http.MethodGet
 	}
-	if path == "/api2/ai/profiles" || path == "/api2/ai/sessions" {
+	if strings.HasPrefix(path, "/api2/ai/client-sessions/") {
+		return method == http.MethodDelete && aiObjectID.MatchString(strings.TrimPrefix(path, "/api2/ai/client-sessions/"))
+	}
+	if path == "/api2/ai/profiles" || path == "/api2/ai/sessions" || path == "/api2/ai/client-sessions" {
 		return method == http.MethodGet || method == http.MethodPost
 	}
 	parts := aiResource.FindStringSubmatch(path)
@@ -303,6 +306,22 @@ func (h *Handler) aiForward(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, "invalidJSON")
 		return
 	}
+	if r.URL.Path == "/api2/ai/client-sessions" && r.Method == http.MethodPost {
+		var payload map[string]any
+		if json.Unmarshal(body, &payload) != nil {
+			h.fail(w, "invalidJSON")
+			return
+		}
+		if id, _ := payload["noteId"].(string); id != "" {
+			note := h.ownedNote(user.ID, id)
+			if note == nil || note.ServerNoteID == "" {
+				h.fail(w, "aiSyncRequired")
+				return
+			}
+			payload["noteId"] = note.ServerNoteID
+		}
+		body, _ = json.Marshal(payload)
+	}
 	ctx, cancel := h.aiAccountContext(r, user)
 	defer cancel()
 	// MCP business calls may outlive a custom-scheme fetch. Cancellation uses
@@ -371,12 +390,34 @@ func (h *Handler) aiForward(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	data, err := io.ReadAll(io.LimitReader(response.Body, 4*1024*1024+1))
-	if err != nil || len(data) > 4*1024*1024 {
+	limit := int64(4 * 1024 * 1024)
+	if r.URL.Path == "/api2/ai/client-sessions" {
+		limit = 256 * 1024 * 1024
+	}
+	data, err := io.ReadAll(io.LimitReader(response.Body, limit+1))
+	if err != nil || int64(len(data)) > limit {
 		h.fail(w, "aiUnavailable")
 		return
 	}
 	h.trackAIRuns(user, data)
+	if r.URL.Path == "/api2/ai/client-sessions" && r.Method == http.MethodGet && response.StatusCode == http.StatusOK {
+		var result map[string]any
+		if json.Unmarshal(data, &result) == nil {
+			if sessions, ok := result["Sessions"].([]any); ok {
+				for _, raw := range sessions {
+					if item, ok := raw.(map[string]any); ok {
+						if id, _ := item["noteId"].(string); id != "" {
+							note, _ := h.DB.GetNoteByServerID(id)
+							if note != nil && note.UserID == user.ID {
+								item["noteId"] = note.NoteID
+							}
+						}
+					}
+				}
+			}
+			data, _ = json.Marshal(result)
+		}
+	}
 	if !h.sameAIAccount(user) {
 		h.cancelAIAccount(user)
 		h.fail(w, "aiUnavailable")
