@@ -9,9 +9,11 @@ import (
 )
 
 type sharingRecipient struct {
-	UserId   string
-	Username string
-	NoteIds  []string
+	UserId        string
+	Username      string
+	NoteIds       []string
+	DirectNoteIds []string
+	NotebookIds   []string
 }
 type sharingNavigation struct {
 	Owners       []sharingRecipient
@@ -46,69 +48,31 @@ func (h *Handler) cachedSharing(user *models.User) sharingNavigation {
 			}
 		}
 		recipient.NoteIds = ids
-		if len(ids) > 0 {
+		if recipient.DirectNoteIds != nil {
+			direct := []string{}
+			for _, id := range recipient.DirectNoteIds {
+				if note, _ := h.DB.GetNoteByServerID(id); note != nil && note.UserID == user.ID && !note.LocalIsDelete && !note.IsTrash {
+					direct = append(direct, note.NoteID)
+				}
+			}
+			recipient.DirectNoteIds = direct
+		}
+		books := []string{}
+		for _, id := range recipient.NotebookIds {
+			if book, _ := h.DB.GetNotebookByServerID(id); book != nil && book.UserID == user.ID && !book.LocalIsDelete && !book.IsTrash {
+				books = append(books, book.NotebookID)
+			}
+		}
+		recipient.NotebookIds = books
+		if len(ids) > 0 || len(books) > 0 {
 			result.Recipients = append(result.Recipients, recipient)
 		}
-	}
-	for noteID, serverBook := range cached.Placements {
-		note, _ := h.DB.GetSharedNote(accountID, noteID)
-		book, _ := h.DB.GetNotebookByServerID(serverBook)
-		if note == nil || book == nil || book.UserID != user.ID || book.LocalIsDelete || book.IsTrash {
-			continue
-		}
-		result.Placements[noteID] = book.NotebookID
-		result.PlacedShares = append(result.PlacedShares, map[string]any{
-			"NoteId": note.NoteID, "NotebookId": book.NotebookID, "UserId": note.OwnerUserID, "Title": note.Title, "Desc": note.Desc, "Tags": note.Tags, "IsMarkdown": note.IsMarkdown, "IsShared": true, "Perm": 0, "CreatedTime": note.CreatedTime, "UpdatedTime": note.UpdatedTime,
-		})
 	}
 	return result
 }
 
 func (h *Handler) moveSharedNote(w http.ResponseWriter, r *http.Request) {
-	user := h.requireUser(w)
-	if user == nil {
-		return
+	if h.requireUser(w) != nil {
+		h.fail(w, "sharedCopyOnly")
 	}
-	accountID := db.SharedAccountID(user.Host, user.ID)
-	noteID := h.form(r, "noteId")
-	note, _ := h.DB.GetSharedNote(accountID, noteID)
-	target := h.ownedNotebook(user.ID, h.form(r, "notebookId"))
-	if note == nil || target == nil {
-		h.fail(w, "invalidNotebook")
-		return
-	}
-	if target.ServerNotebookID == "" || target.LocalIsNew {
-		h.fail(w, "notebookNotSynced")
-		return
-	}
-	if h.Proxy == nil || !h.Proxy.ensureSession() {
-		h.fail(w, "offline")
-		return
-	}
-	data, _, status, err := h.Proxy.callJSON(http.MethodPost, "/api2/shared/move", map[string]string{"noteId": noteID, "notebookId": target.ServerNotebookID})
-	if err != nil {
-		h.fail(w, "offline")
-		return
-	}
-	ok, msg, parsed := parseRe(data)
-	if status < 200 || status >= 300 || !parsed || !ok {
-		if msg == "" {
-			msg = "moveFailed"
-		}
-		h.fail(w, msg)
-		return
-	}
-	raw, _ := h.DB.GetConfig("sharing:" + accountID)
-	var nav sharingNavigation
-	_ = json.Unmarshal([]byte(raw), &nav)
-	if nav.Placements == nil {
-		nav.Placements = map[string]string{}
-	}
-	nav.Placements[noteID] = target.ServerNotebookID
-	encoded, _ := json.Marshal(nav)
-	if err := h.DB.SetConfig("sharing:"+accountID, string(encoded)); err != nil {
-		h.fail(w, err.Error())
-		return
-	}
-	h.writeJSON(w, map[string]any{"Ok": true})
 }

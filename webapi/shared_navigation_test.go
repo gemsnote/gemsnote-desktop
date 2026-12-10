@@ -2,6 +2,7 @@ package webapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -37,45 +38,22 @@ func TestSharedPlacementUsesRemoteIDsAndKeepsSourceReadOnly(t *testing.T) {
 	calls := 0
 	proxy.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		calls++
-		if r.URL.Path != "/api2/shared/move" || r.Method != "POST" || r.Header.Get("Content-Type") != "application/json" {
-			t.Fatalf("unexpected request: %s %s", r.Method, r.URL.Path)
-		}
-		var payload map[string]string
-		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil {
-			t.Fatal(err)
-		}
-		if payload["noteId"] != noteID || payload["notebookId"] != book.ServerNotebookID {
-			t.Fatalf("wrong remote IDs: %v", payload)
-		}
-		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"Ok":true}`))}, nil
+		return nil, fmt.Errorf("unexpected remote move")
 	})}
+	encoded, _ := json.Marshal(sharingNavigation{Placements: map[string]string{noteID: book.ServerNotebookID}})
+	e.db.SetConfig("sharing:"+account, string(encoded))
 	var result map[string]any
 	e.postJSON(t, "/api2/shared/move", url.Values{"noteId": {noteID}, "notebookId": {bookID}}, &result)
-	if result["Ok"] != true || calls != 1 {
-		t.Fatalf("move failed: %v calls=%d", result, calls)
+	if result["Ok"] != false || result["Msg"] != "sharedCopyOnly" || calls != 0 {
+		t.Fatalf("received share move accepted: %v", result)
 	}
 	nav := e.handler.cachedSharing(user)
-	if nav.Placements[noteID] != bookID || len(nav.PlacedShares) != 1 {
-		t.Fatalf("placement not exposed: %+v", nav)
+	if len(nav.Placements) != 0 || len(nav.PlacedShares) != 0 {
+		t.Fatal("historical placements exposed")
 	}
 	cached, _ := e.db.GetSharedNote(account, noteID)
 	if cached.NotebookID != sourceBook {
 		t.Fatal("source notebook changed")
-	}
-	if nav.PlacedShares[0]["IsMarkdown"] != true {
-		t.Fatal("shared format lost")
-	}
-	// Normal writes remain forbidden even after a personal placement.
-	e.postJSON(t, "/api2/note/moveNote", url.Values{"noteIds[0]": {noteID}, "notebookId": {bookID}}, &result)
-	if result["Ok"] != false {
-		t.Fatal("source note move allowed")
-	}
-	if err := e.db.RevokeSharedNote(account, noteID); err != nil {
-		t.Fatal(err)
-	}
-	nav = e.handler.cachedSharing(user)
-	if len(nav.PlacedShares) != 0 || len(nav.Placements) != 0 {
-		t.Fatal("revoked note leaked through personal placement")
 	}
 }
 

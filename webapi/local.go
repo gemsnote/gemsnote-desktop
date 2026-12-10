@@ -815,6 +815,11 @@ func (h *Handler) copySharedNote(w http.ResponseWriter, r *http.Request) {
 		"notebookId": {target.ServerNotebookID},
 		"fromUserId": {h.form(r, "fromUserId")},
 	}
+	for _, key := range []string{"copyMode", "targetId", "usn"} {
+		if value := h.form(r, key); value != "" {
+			form.Set(key, value)
+		}
+	}
 	for index, noteID := range formList(r, "noteIds") {
 		form.Set(fmt.Sprintf("noteIds[%d]", index), noteID)
 	}
@@ -824,10 +829,14 @@ func (h *Handler) copySharedNote(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var response struct {
-		Ok bool `json:"Ok"`
+		Ok  bool   `json:"Ok"`
+		Msg string `json:"Msg"`
 	}
 	if json.Unmarshal(data, &response) != nil || !response.Ok {
-		h.fail(w, "copySharedFailed")
+		if response.Msg == "" {
+			response.Msg = "copySharedFailed"
+		}
+		h.fail(w, response.Msg)
 		return
 	}
 	if h.OnSync != nil {

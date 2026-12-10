@@ -298,6 +298,8 @@ func (h *Handler) route(w http.ResponseWriter, r *http.Request) bool {
 		h.moveNote(w, r)
 	case path == "/api2/note/copyNote":
 		h.copyNote(w, r)
+	case (path == "/api2/notebook/share" || path == "/api2/notebook/unshare" || path == "/api2/notebook/shareMembers" || path == "/api2/notebook/copyShared") && method == http.MethodPost:
+		h.notebookSharing(w, r)
 	case path == "/api2/note/copySharedNote":
 		h.copySharedNote(w, r)
 	case path == "/api2/noteContentHistory/restore" && method == http.MethodPost:
