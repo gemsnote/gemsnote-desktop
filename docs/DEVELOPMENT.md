@@ -206,7 +206,7 @@ ZIP 根目录文件导入所选笔记本，目录成为子笔记本，不创建 
 本地 bridge 保存导入时间，SQLite 的 `note_import_times` 保留待上传的原始时间，
 创建远端笔记时传递 `CreatedTime`、`UpdatedTime`；普通后续编辑继续使用服务端更新时间。
 删除笔记本时将笔记本本身放入回收站，保留 ID 和层级。可选同时将子笔记本及全部笔记放入回收站，默认不勾选；未勾选时非空笔记本会被拒绝。
-离线删除保存待同步状态，先上传待处理正文，再整本回收；同步响应的 `IsTrash` 与永久删除的 `IsDeleted` 分开处理。回收站使用 `TrashNotebooks` 展示树结构，可整本恢复或确认后永久删除。
+离线删除保存待同步状态，先上传待处理正文，再整本回收；同步响应的 `IsTrash` 与永久删除的 `IsDeleted` 分开处理。回收站使用 `TrashNotebooks` 在左侧笔记本栏展示可展开的子笔记本树，笔记列表只显示所选项中的笔记。各级笔记本的三点菜单可整本恢复或确认后永久删除；清空回收站使用图标按钮并要求确认。Desktop 与 Web 复用此 Vue 实现，构建时通过 `build-frontend.sh` 更新嵌入资源。运行 `bash scripts/test-notebook-trash.sh` 可构建并用 Chromium 验证桌面模式的树形展开、笔记列表、恢复与删除确认。
 
 ## Markdown Mermaid 预览
 
