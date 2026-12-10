@@ -90,3 +90,65 @@ func TestCopySharedNoteForwardsPolicyAndServerFailure(t *testing.T) {
 		t.Fatalf("server error hidden: %v", result)
 	}
 }
+
+func TestNotebookCopyDoesNotSyncIncompleteBatches(t *testing.T) {
+	e := newTestEnv(t)
+	e.login(t)
+	e.db.SetConfig("host", "https://example.test")
+	proxy := NewServerProxy(e.db, e.handler.Files)
+	proxy.sessionOk = true
+	e.handler.Proxy = proxy
+	proxy.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Path != "/api2/notebook/copyShared" {
+			t.Fatalf("unnecessary request for incomplete batch: %s", r.URL.Path)
+		}
+		var payload map[string]any
+		json.NewDecoder(r.Body).Decode(&payload)
+		if payload["copyId"] != "job" || payload["batchSize"] != float64(100) {
+			t.Fatalf("lost batch identity: %v", payload)
+		}
+		return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"Ok":true,"Complete":false,"CopyId":"job","CopiedNotes":100,"TotalNotes":1101}`))}, nil
+	})}
+	e.handler.OnSync = func() (any, error) { t.Fatal("sync ran before notebook copy completed"); return nil, nil }
+	req := httptest.NewRequest("POST", "/api2/notebook/copyShared", strings.NewReader(`{"notebookId":"source","ownerId":"owner","copyId":"job","batchSize":100}`))
+	req.Header.Set("Content-Type", "application/json")
+	response := httptest.NewRecorder()
+	e.handler.ServeHTTP(response, req)
+	var result map[string]any
+	json.Unmarshal(response.Body.Bytes(), &result)
+	if result["Complete"] != false || result["CopiedNotes"] != float64(100) {
+		t.Fatal("batch progress lost", response.Body.String())
+	}
+}
+
+func TestNotebookCopyControlsDoNotSyncOrBootstrap(t *testing.T) {
+	e := newTestEnv(t)
+	e.login(t)
+	e.db.SetConfig("host", "https://example.test")
+	proxy := NewServerProxy(e.db, e.handler.Files)
+	proxy.sessionOk = true
+	e.handler.Proxy = proxy
+	e.handler.OnSync = func() (any, error) { t.Fatal("control request triggered sync"); return nil, nil }
+	for _, action := range []string{"cancelCopy", "resumeCopy"} {
+		calls := 0
+		proxy.client = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+			calls++
+			if r.URL.Path != "/api2/notebook/"+action {
+				t.Fatalf("unexpected request %s", r.URL.Path)
+			}
+			var body map[string]any
+			json.NewDecoder(r.Body).Decode(&body)
+			if len(body) != 1 || body["copyId"] != "job" {
+				t.Fatalf("control identity changed: %v", body)
+			}
+			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"Ok":true,"CopyId":"job","Cancelled":true,"CopiedNotes":1,"TotalNotes":2,"Complete":false}`))}, nil
+		})}
+		req := httptest.NewRequest("POST", "/api2/notebook/"+action, strings.NewReader(`{"copyId":"job"}`))
+		req.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		e.handler.ServeHTTP(response, req)
+		if calls != 1 || !strings.Contains(response.Body.String(), `"Cancelled":true`) {
+			t.Fatalf("control response lost %s", response.Body.String())
+		}
+	}
+}

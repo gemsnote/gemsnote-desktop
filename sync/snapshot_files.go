@@ -19,6 +19,7 @@ const snapshotDownloadWorkers = 4
 
 type snapshotFile struct {
 	id, noteID, title string
+	owners            []string
 	attachment        bool
 }
 
@@ -132,8 +133,21 @@ func (s *SyncService) startSnapshotDownloads(user *models.User) {
 // Deduplicate across the whole snapshot, including failed resources: one
 // broken image referenced by many notes must not incur a timeout per note.
 func (s *SyncService) queueSnapshotFiles(note *models.Note) error {
-	if s.snapshotFiles == nil || note.IsDeleted {
+	if s.snapshotFiles == nil || note.IsDeleted || note.IsTrash {
 		return nil
+	}
+	remoteID := note.NoteID
+	if note.ServerNoteID != "" {
+		remoteID = note.ServerNoteID
+	}
+	localID, err := s.db.GetLocalNoteID(remoteID)
+	if err != nil {
+		return err
+	}
+	put := func(key string, job snapshotFile) {
+		previous := s.snapshotFiles[key]
+		job.owners = append(previous.owners, localID)
+		s.snapshotFiles[key] = job
 	}
 	attachments := make(map[string]bool)
 	for _, file := range note.Files {
@@ -160,12 +174,12 @@ func (s *SyncService) queueSnapshotFiles(note *models.Note) error {
 		if job.attachment {
 			key = "attach:" + job.id + ":" + job.noteID
 		}
-		s.snapshotFiles[key] = job
+		put(key, job)
 	}
 	for _, match := range imageFileIDRe.FindAllStringSubmatch(note.Content, -1) {
 		id := match[1]
 		if !attachments[id] {
-			s.snapshotFiles["image:"+id] = snapshotFile{id: id}
+			put("image:"+id, snapshotFile{id: id})
 		}
 	}
 	return nil
@@ -187,6 +201,7 @@ func (s *SyncService) downloadSnapshotFiles(ctx context.Context, client *api.Cli
 		job         snapshotFile
 		path, title string
 		err         error
+		skipped     bool
 	}
 	jobs := make(chan snapshotFile, len(keys))
 	results := make(chan result, snapshotDownloadWorkers)
@@ -204,6 +219,11 @@ func (s *SyncService) downloadSnapshotFiles(ctx context.Context, client *api.Cli
 					return
 				}
 				r := result{job: job}
+				if !s.snapshotFileStillNeeded(userID, job) {
+					r.skipped = true
+					results <- r
+					continue
+				}
 				if job.attachment {
 					r.path, r.title, r.err = client.GetAttachContext(ctx, job.id, attachDir)
 				} else {
@@ -224,7 +244,14 @@ func (s *SyncService) downloadSnapshotFiles(ctx context.Context, client *api.Cli
 			continue
 		}
 		completed++
-		if r.err != nil {
+		if !s.snapshotFileStillNeeded(userID, r.job) {
+			r.skipped = true
+		}
+		if r.skipped {
+			if r.path != "" {
+				_ = os.Remove(r.path)
+			}
+		} else if r.err != nil {
 			failed++
 			logrus.Warnf("Snapshot file download failed: id=%s error=%v", r.job.id, r.err)
 			if r.job.attachment && api.IsAttachmentMissing(r.err) {
@@ -266,4 +293,17 @@ func (s *SyncService) downloadSnapshotFiles(ctx context.Context, client *api.Cli
 	batch.completed.Store(int32(completed))
 	batch.failed.Store(int32(failed))
 	logrus.Infof("Background media downloads finished: completed=%d total=%d failed=%d canceled=%t elapsed=%s", completed, len(keys), failed, ctx.Err() != nil, time.Since(started).Round(time.Millisecond))
+}
+
+func (s *SyncService) snapshotFileStillNeeded(user string, job snapshotFile) bool {
+	if len(job.owners) == 0 {
+		return true
+	}
+	for _, id := range job.owners {
+		n, err := s.db.GetNote(id)
+		if err == nil && n != nil && n.UserID == user && (!n.IsTrash || n.IsDirty) && !n.LocalIsDelete {
+			return true
+		}
+	}
+	return false
 }

@@ -73,7 +73,7 @@ func (s *SyncService) sendNotebookChanges(userID string, syncInfo *models.SyncIn
 	// ParentNotebookId can be translated to the newly assigned server ID.
 	byID := make(map[string]*models.Notebook, len(notebooks))
 	for _, nb := range notebooks {
-		if len(deferDeletes) > 0 && deferDeletes[0] && nb.LocalIsDelete {
+		if len(deferDeletes) > 0 && deferDeletes[0] && nb.LocalIsDelete && !nb.LocalIsNew {
 			continue
 		}
 		if err := s.api.Context().Err(); err != nil {
@@ -109,17 +109,23 @@ func (s *SyncService) sendNotebookChanges(userID string, syncInfo *models.SyncIn
 
 	var firstErr error
 	for _, nb := range notebooks {
-		if len(deferDeletes) > 0 && deferDeletes[0] && nb.LocalIsDelete {
+		if len(deferDeletes) > 0 && deferDeletes[0] && nb.LocalIsDelete && !nb.LocalIsNew {
 			continue
 		}
 		if err := s.api.Context().Err(); err != nil {
 			return err
 		}
-		if nb.LocalIsNew && nb.LocalIsDelete {
+		if nb.LocalIsNew && nb.LocalIsDelete && !nb.IsTrash {
 			s.db.DeleteLocalNotebook(nb.NotebookID)
 			continue
 		}
 
+		if nb.LocalIsDelete && nb.IsTrash && !nb.LocalIsNew {
+			fresh, _ := s.db.GetNotebook(nb.NotebookID)
+			if fresh != nil && !fresh.IsDirty {
+				continue
+			}
+		}
 		var serverNb *models.Notebook
 		var apiErr error
 
@@ -137,7 +143,13 @@ func (s *SyncService) sendNotebookChanges(userID string, syncInfo *models.SyncIn
 				}
 			}
 			if resp != nil && (resp.Ok || resp.Msg == "notExists") {
-				if err := s.db.ApplyRemoteNotebookDelete(nb.NotebookID); err != nil {
+				var err error
+				if resp.Ok {
+					err = s.db.AcknowledgeNotebookTrash(nb.UserID, nb.NotebookID)
+				} else {
+					err = s.db.ApplyRemoteNotebookDelete(nb.NotebookID)
+				}
+				if err != nil {
 					apiErr = err
 				} else {
 					apiErr = nil
@@ -179,6 +191,15 @@ func (s *SyncService) sendNotebookChanges(userID string, syncInfo *models.SyncIn
 
 		if serverNb != nil {
 			s.db.UpdateNotebookAfterSync(nb.NotebookID, serverNb)
+			if nb.LocalIsNew && nb.LocalIsDelete && nb.IsTrash {
+				fresh, _ := s.db.GetNotebook(nb.NotebookID)
+				if fresh != nil {
+					fresh.IsTrash = true
+					fresh.LocalIsDelete = true
+					fresh.IsDirty = true
+					s.db.MarkNotebookTrashPending(fresh.NotebookID)
+				}
+			}
 			if nb.LocalIsNew {
 				syncInfo.Notebook.ChangeAdds = append(syncInfo.Notebook.ChangeAdds, serverNb.NotebookID)
 			} else {
@@ -285,8 +306,13 @@ func (s *SyncService) sendNoteChanges(userID string, syncInfo *models.SyncInfo) 
 		// a note that was never mapped to a remote NoteId. Treat it as a new
 		// remote note instead of sending an empty NoteId to updateNote.
 		if note.LocalIsNew || note.ServerNoteID == "" {
-			if !note.IsTrash && !note.LocalIsDelete {
+			book, _ := s.db.GetNotebook(note.NotebookID)
+			pendingBook := book != nil && book.IsTrash && book.LocalIsDelete
+			if (!note.IsTrash || pendingBook) && !note.LocalIsDelete {
 				noteCopy := s.prepareNoteForUpload(note)
+				if pendingBook {
+					noteCopy.IsTrash = false
+				}
 				serverNote, apiErr := s.api.AddNote(noteCopy)
 				if apiErr != nil {
 					if errors.Is(apiErr, api.ErrNotLoggedIn) {

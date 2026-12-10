@@ -108,7 +108,7 @@ func (h *Handler) ownedNote(userID, noteID string) *models.Note {
 
 func (h *Handler) ownedNotebook(userID, notebookID string) *models.Notebook {
 	nb, err := h.DB.GetNotebook(notebookID)
-	if err != nil || nb == nil || nb.UserID != userID || nb.LocalIsDelete {
+	if err != nil || nb == nil || nb.UserID != userID || nb.LocalIsDelete || nb.IsTrash {
 		return nil
 	}
 	return nb
@@ -186,12 +186,12 @@ func (h *Handler) bootstrap(w http.ResponseWriter) {
 	}
 
 	h.writeJSON(w, map[string]any{
-		"Ok":              true,
-		"Desktop":         true,
-		"Host":            user.Host,
-		"User":            map[string]any{"UserId": user.ID, "Username": user.Username, "Email": user.Email, "Logo": h.userLogo(user.ID)},
-		"IsAdmin":         isAdmin,
-		"Notebooks":       h.DB.MapNotebooks(notebooks),
+		"Ok":        true,
+		"Desktop":   true,
+		"Host":      user.Host,
+		"User":      map[string]any{"UserId": user.ID, "Username": user.Username, "Email": user.Email, "Logo": h.userLogo(user.ID)},
+		"IsAdmin":   isAdmin,
+		"Notebooks": h.DB.MapNotebooks(notebooks), "TrashNotebooks": h.trashNotebooks(user.ID),
 		"SharedNotebooks": shared,
 		"Sharing":         h.cachedSharing(user),
 		"Tags":            tags,
@@ -408,8 +408,11 @@ func (h *Handler) notes(w http.ResponseWriter, r *http.Request) {
 	}
 	notebookID := h.form(r, "notebookId")
 	if notebookID != "" && h.ownedNotebook(user.ID, notebookID) == nil {
-		h.fail(w, "noAuth")
-		return
+		b, _ := h.DB.GetNotebook(notebookID)
+		if h.form(r, "trash") != "true" || b == nil || b.UserID != user.ID || !b.IsTrash {
+			h.fail(w, "noAuth")
+			return
+		}
 	}
 	order := h.form(r, "sort")
 	if direction := h.form(r, "isAsc"); direction != "" {
@@ -567,12 +570,16 @@ func (h *Handler) restore(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, "notExists")
 		return
 	}
-	if err := h.DB.SetNoteTrash(note.NoteID, false); err != nil {
-		h.fail(w, err.Error())
+	if note.LocalIsNew || note.ServerNoteID == "" {
+		if err := h.DB.SetNoteTrash(note.NoteID, false); err != nil {
+			h.fail(w, err.Error())
+			return
+		}
+		h.recountNotebook(note.NotebookID)
+		h.ok(w)
 		return
 	}
-	h.recountNotebook(note.NotebookID)
-	h.ok(w)
+	h.restoreTrashNote(w, r)
 }
 
 func (h *Handler) addNotebook(w http.ResponseWriter, r *http.Request) {
@@ -741,7 +748,7 @@ func (h *Handler) moveNote(w http.ResponseWriter, r *http.Request) {
 	}
 	ids := formList(r, "noteIds")
 	for _, noteID := range ids {
-		if h.ownedNote(user.ID, noteID) == nil {
+		if n := h.ownedNote(user.ID, noteID); n == nil || n.IsTrash && !n.LocalIsNew && n.ServerNoteID != "" {
 			h.fail(w, "noAuth")
 			return
 		}

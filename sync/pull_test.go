@@ -35,7 +35,7 @@ func TestTrashedNoteNeedsNoDeletedNotebook(t *testing.T) {
 	}
 	for _, id := range []string{"trash-one", "trash-two"} {
 		note, err := d.GetNoteByServerID(id)
-		if err != nil || note == nil || note.NotebookID != "" || !note.IsTrash || note.Content != "preserved body" || note.IsDirty {
+		if err != nil || note == nil || note.NotebookID != "" || !note.IsTrash || note.Content != "" || note.IsDirty {
 			t.Fatalf("invalid trash note: %+v %v", note, err)
 		}
 	}

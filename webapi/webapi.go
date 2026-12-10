@@ -116,7 +116,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // Serialize supported cache mutations with the AI approval check/request.
 // Account changes and cancellation stay usable while a remote request waits.
 func localAIWritePath(path string) bool {
-	for _, prefix := range []string{"/api2/notebook/", "/api2/note/", "/api2/tag/"} {
+	for _, prefix := range []string{"/api2/notebook/", "/api2/note/", "/api2/tag/", "/api2/trash/"} {
 		if strings.HasPrefix(path, prefix) {
 			return true
 		}
@@ -288,6 +288,12 @@ func (h *Handler) route(w http.ResponseWriter, r *http.Request) bool {
 		h.reorderNotebooks(w, r)
 	case path == "/api2/notebook/moveNotebook" && method == http.MethodPost:
 		h.moveNotebook(w, r)
+	case path == "/api2/trash/restoreNote" && method == http.MethodPost:
+		h.restoreTrashNote(w, r)
+	case path == "/api2/trash/empty" && method == http.MethodPost:
+		h.emptyTrash(w, r)
+	case (path == "/api2/notebook/restore" || path == "/api2/notebook/deleteTrash") && method == http.MethodPost:
+		h.notebookTrashAction(w, r)
 	case path == "/api2/notebook/deleteNotebook":
 		h.deleteNotebook(w, r)
 	case path == "/api2/note/deleteNote":
@@ -298,7 +304,7 @@ func (h *Handler) route(w http.ResponseWriter, r *http.Request) bool {
 		h.moveNote(w, r)
 	case path == "/api2/note/copyNote":
 		h.copyNote(w, r)
-	case (path == "/api2/notebook/share" || path == "/api2/notebook/unshare" || path == "/api2/notebook/shareMembers" || path == "/api2/notebook/copyShared") && method == http.MethodPost:
+	case (path == "/api2/notebook/share" || path == "/api2/notebook/unshare" || path == "/api2/notebook/shareMembers" || path == "/api2/notebook/copyShared" || path == "/api2/notebook/cancelCopy" || path == "/api2/notebook/resumeCopy") && method == http.MethodPost:
 		h.notebookSharing(w, r)
 	case path == "/api2/note/copySharedNote":
 		h.copySharedNote(w, r)

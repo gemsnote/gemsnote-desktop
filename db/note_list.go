@@ -9,6 +9,9 @@ import (
 func (d *Database) NoteListPage(userID, notebookID, key, tag, order string, trash, starred bool, page, size int) ([]*models.Note, error) {
 	clauses := []string{"user_id=?", "COALESCE(local_is_delete,0)=0", "is_trash=?"}
 	args := []any{userID, trash}
+	if trash && notebookID == "" {
+		clauses = append(clauses, "NOT EXISTS(SELECT 1 FROM notebooks b WHERE b.user_id=notes.user_id AND b.notebook_id=notes.notebook_id AND b.is_trash=1)")
+	}
 	if notebookID != "" {
 		clauses = append(clauses, "notebook_id=?")
 		args = append(args, notebookID)

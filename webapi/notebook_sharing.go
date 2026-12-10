@@ -49,13 +49,13 @@ func (h *Handler) notebookSharing(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if status >= 200 && status < 300 && result["Ok"] == true {
-		if path == "/api2/notebook/copyShared" && h.OnSync != nil {
+		if path == "/api2/notebook/copyShared" && result["Complete"] != false && h.OnSync != nil {
 			if _, err := h.OnSync(); err != nil {
 				h.fail(w, err.Error())
 				return
 			}
 		}
-		if path != "/api2/notebook/shareMembers" {
+		if path == "/api2/notebook/share" || path == "/api2/notebook/unshare" || path == "/api2/notebook/copyShared" && result["Complete"] != false {
 			h.Proxy.fetchBootstrapSession()
 		}
 		if id, ok := result["NotebookId"].(string); ok {

@@ -142,7 +142,7 @@ func (s *SyncService) processNotebookSync(serverNb *models.Notebook, syncInfo *m
 		// can still have a stale local self-parent and disappear from the tree.
 		if !localNb.IsDirty && (localNb.NumberNotes != serverNb.NumberNotes ||
 			localNb.ParentNotebookID != serverNb.ParentNotebookID ||
-			localNb.Title != serverNb.Title || localNb.Seq != serverNb.Seq ||
+			localNb.Title != serverNb.Title || localNb.Seq != serverNb.Seq || localNb.IsTrash != serverNb.IsTrash ||
 			localNb.LocalIsDelete) {
 			return s.db.UpdateNotebookForce(serverNb)
 		}
@@ -188,7 +188,7 @@ func (s *SyncService) syncNotesMode(afterUsn int64, syncInfo *models.SyncInfo, w
 			chunk := notes[start:min(start+api.NoteContentBatchSize, len(notes))]
 			needed := []string{}
 			for _, note := range chunk {
-				if note.IsDeleted {
+				if note.IsDeleted || note.IsTrash {
 					continue
 				}
 				local, err := s.db.GetNoteSyncState(note.NoteID)
@@ -228,7 +228,7 @@ func (s *SyncService) syncNotesMode(afterUsn int64, syncInfo *models.SyncInfo, w
 				if err := s.processNoteSync(note, syncInfo, false); err != nil {
 					return fmt.Errorf("process remote note %s: %w", note.NoteID, err)
 				}
-				if !withContentSnapshot && !note.IsDeleted && note.Files != nil {
+				if !withContentSnapshot && !note.IsDeleted && !note.IsTrash && note.Files != nil {
 					if err := s.syncAttachmentSet(note); err != nil {
 						return err
 					}
@@ -261,6 +261,9 @@ func (s *SyncService) syncNotesMode(afterUsn int64, syncInfo *models.SyncInfo, w
 			time.Sleep(100 * time.Millisecond)
 		}
 	}
+	if err := s.pruneTrashPayloads(); err != nil {
+		return err
+	}
 	if afterUsn < 0 {
 		if err := s.db.PruneDeletedNotebooks(s.db.GetCurrentUserID()); err != nil {
 			return err
@@ -281,7 +284,7 @@ func (s *SyncService) processNoteSync(serverNote *models.Note, syncInfo *models.
 	if err := s.db.SetPrivacy(s.db.GetCurrentUserID(), "note", serverNote.NoteID, serverNote.IsPrivate); err != nil {
 		return err
 	}
-	if !serverNote.IsDeleted && !serverNote.ContentPresent && !(len(repair) > 0 && repair[0]) {
+	if !serverNote.IsDeleted && !serverNote.IsTrash && !serverNote.ContentPresent && !(len(repair) > 0 && repair[0]) {
 		local, err := s.db.GetNoteSyncState(serverNote.NoteID)
 		if err != nil {
 			return err
@@ -335,7 +338,7 @@ func (s *SyncService) processNoteSync(serverNote *models.Note, syncInfo *models.
 				if err != nil {
 					return err
 				}
-				if nb != nil && nb.LocalIsDelete {
+				if nb != nil && nb.LocalIsDelete && !nb.IsDirty {
 					localNotebookID = ""
 				}
 			}
@@ -376,6 +379,34 @@ func (s *SyncService) processNoteSync(serverNote *models.Note, syncInfo *models.
 		}
 	}
 
+	if serverNote.IsTrash {
+		if localNote != nil && (localNote.IsDirty || localNote.ContentIsDirty) {
+			return fmt.Errorf("localChangesDuringSync")
+		}
+		metadata := *serverNote
+		metadata.Content = ""
+		metadata.ContentPresent = true
+		metadata.Files = nil
+		if localNote == nil {
+			created, err := s.db.AddNoteForce(&metadata)
+			if err != nil {
+				return err
+			}
+			if created != nil {
+				syncInfo.Note.Adds = append(syncInfo.Note.Adds, created.NoteID)
+			}
+		} else {
+			metadata.NoteID = localNote.NoteID
+			// Retain the old payload only until the cache-eviction transaction can
+			// identify and remove unshared media safely at the end of this pass.
+			metadata.Content = localNote.Content
+			if err := s.db.ApplyRemoteNote(localNote, &metadata); err != nil {
+				return err
+			}
+			syncInfo.Note.Updates = append(syncInfo.Note.Updates, localNote.NoteID)
+		}
+		return nil
+	}
 	if localNote == nil {
 		if !serverNote.ContentPresent {
 			content, err := s.api.GetNoteContent(remoteNoteID)
@@ -642,7 +673,7 @@ func (s *SyncService) syncImagesAndAttachs(syncInfo *models.SyncInfo) error {
 			return err
 		}
 		note, err := s.db.GetNote(noteID)
-		if err != nil || note == nil {
+		if err != nil || note == nil || note.IsTrash {
 			continue
 		}
 

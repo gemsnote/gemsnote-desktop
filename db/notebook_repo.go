@@ -45,7 +45,7 @@ func (d *Database) GetNotebooks(userID string) ([]*models.Notebook, error) {
 			title, seq, number_notes, url_title, is_blog, is_trash, usn,
 			is_dirty, local_is_new, local_is_delete, created_time, updated_time
 		FROM notebooks 
-		WHERE user_id = ? AND (local_is_delete = 0 OR local_is_delete IS NULL)
+		WHERE user_id = ? AND is_trash=0 AND (local_is_delete = 0 OR local_is_delete IS NULL)
 		ORDER BY seq
 	`, userID)
 	if err != nil {
@@ -242,10 +242,10 @@ func (d *Database) UpdateNotebookForce(nb *models.Notebook) error {
 	_, err := d.db.Exec(`
 		UPDATE notebooks SET
 			title = ?, parent_notebook_id = ?, seq = ?, usn = ?,
-			number_notes = ?,
+			number_notes = ?, is_trash=?,
 			is_dirty = 0, local_is_new = 0, local_is_delete = 0
 		WHERE notebook_id = ?
-	`, nb.Title, nb.ParentNotebookID, nb.Seq, nb.Usn, nb.NumberNotes, nb.NotebookID)
+	`, nb.Title, nb.ParentNotebookID, nb.Seq, nb.Usn, nb.NumberNotes, nb.IsTrash, nb.NotebookID)
 	return err
 }
 
@@ -412,7 +412,7 @@ func (d *Database) MapNotebooks(notebooks []*models.Notebook) []*models.Notebook
 		// NumberNotes received from the server is metadata in the server's
 		// namespace. Recompute it from the local cache so the desktop UI always
 		// reflects the notes actually present locally.
-		if count, err := d.CountNotes(nb.NotebookID); err == nil {
+		if count, err := d.CountNotes(nb.NotebookID); err == nil && !nb.IsTrash {
 			nb.NumberNotes = count
 		}
 		nb.Subs = []*models.Notebook{}
@@ -472,10 +472,10 @@ func (d *Database) UpdateNotebookAfterSync(notebookID string, serverNb *models.N
 
 	_, err := d.db.Exec(`
 		UPDATE notebooks SET
-		server_notebook_id = ?, title = ?, parent_notebook_id = ?, seq = ?, usn = ?, number_notes = ?,
+		server_notebook_id = ?, title = ?, parent_notebook_id = ?, seq = ?, usn = ?, number_notes = ?, is_trash=?,
 			is_dirty = 0, local_is_new = 0, local_is_delete = 0
 		WHERE notebook_id = ?
-	`, serverNb.NotebookID, serverNb.Title, localParentID, serverNb.Seq, serverNb.Usn, serverNb.NumberNotes, notebookID)
+	`, serverNb.NotebookID, serverNb.Title, localParentID, serverNb.Seq, serverNb.Usn, serverNb.NumberNotes, serverNb.IsTrash, notebookID)
 	return err
 }
 
@@ -516,4 +516,9 @@ func (d *Database) ReorderNotebooks(userID string, ids []string) error {
 		}
 	}
 	return tx.Commit()
+}
+
+func (d *Database) MarkNotebookTrashPending(id string) error {
+	_, err := d.db.Exec(`UPDATE notebooks SET is_trash=1,local_is_delete=1,is_dirty=1 WHERE notebook_id=?`, id)
+	return err
 }
