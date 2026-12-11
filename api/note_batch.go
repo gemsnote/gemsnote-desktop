@@ -8,6 +8,7 @@ import (
 	"time"
 )
 
+// Metadata pages include title-only Trash records; live bodies use their own smaller batch.
 const NoteMetadataPageSize = 500
 const NoteContentBatchSize = 20
 
