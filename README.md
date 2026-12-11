@@ -36,6 +36,6 @@ Gemsnote Desktop 是支持离线读写的桌面笔记客户端，使用 Go + Wai
 
 ## 项目来源与许可证
 
-本客户端在原有笔记产品功能基础上使用 Go + Wails 重新实现，不使用 Electron；界面复用 Gemsnote Web 前端，离线能力由本地 SQLite 和 Go bridge 提供。
+本客户端使用 Go + Wails 开发，界面复用 Gemsnote Web 前端，离线能力由本地 SQLite 和 Go bridge 提供。
 
 项目采用 GNU GPL v2，详见 [LICENSE](LICENSE)，与 [Gemsnote 主仓库](https://github.com/gemsnote/gemsnote) 保持一致。修改和分发时请遵守相关许可证要求。
