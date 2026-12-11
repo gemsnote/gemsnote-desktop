@@ -1,25 +1,41 @@
 # Gemsnote Desktop（珠玑笔记）
 
-Gemsnote Desktop 是 Gemsnote 的桌面客户端：以新的 Web 前端（服务端仓库 `frontend/` 里的共享 Vue 应用）为基础，用 Go + Wails 封装成原生窗口，并提供 SQLite 缓存、本地同步与原生桥接。它不是从 [Leanote Desktop](https://github.com/leanote/desktop-app)（Electron 版）改造而来；界面与设计令牌与 Web 端完全一致。
+**日积字句，终得珠玑。**
 
-客户端使用全新的 API2 与 Gemsnote 服务端通信，本地数据使用 SQLite 保存，支持离线查看和编辑，并在联网后进行同步。笔记、笔记本、标签和已下载的图片、附件保存在本机；账号及共享笔记按服务端权限工作。系统管理仅在 Web 提供，桌面端没有管理入口。
+Gemsnote Desktop 是支持离线读写的桌面笔记客户端，使用 Go + Wails 重新实现，采用与 Web 共用的 Vue 界面。客户端通过 API2 连接 Gemsnote 服务端，本地使用 SQLite 保存笔记和同步状态。
 
-历史版本查询优先读取服务端，远程读取失败时回退到本地编辑历史。查询到的服务端历史
-不会在该流程中写入本地数据库，因此不能保证离线访问完整服务端历史；本地编辑历史
-也不是完整的服务端历史备份。详见[离线使用说明](docs/QUICK_START.md#离线使用和同步)。
+## 主要功能
 
-## 下载、安装和使用
+- **笔记与整理**：Markdown 和富文本编辑、Mermaid 图表预览、多级笔记本、标签提示与筛选、星标、搜索、时间与标题排序；支持 Ctrl/Command 多选、Shift 连选和批量操作。
+- **离线与同步**：已缓存的笔记可离线查看和编辑；提供立即同步、完全同步和清理当前账号缓存后重新下载的重新同步。同步进度可查看、可取消，图片和附件可在后台下载。
+- **多账号隔离**：本地缓存按服务端地址和用户 ID 隔离，退出登录保留缓存；未上传修改有同步标记，正文冲突保留副本，元数据冲突以服务端为准。
+- **导入与导出**：从目标笔记本导入 Markdown、RTF、DOCX 和 ZIP；读取 Hugo 元数据并保留目录层级。Markdown 导出为 Hugo Markdown，富文本导出为 RTF，笔记本可导出 ZIP。
+- **共享**：按用户名或邮箱共享笔记和笔记本，“我共享的”和“共享给我的”按用户分组。收到的原文只读，可复制到本人账号；重复复制可新建或更新，大笔记本分批复制并支持取消。离线仅可访问已缓存的共享内容。
+- **回收站与历史**：回收站在侧边树保留笔记本和子笔记本结构，可恢复、永久删除和清空；客户端只缓存回收站标题及元数据，正文保存在服务端。历史优先查询服务端，失败时回退本地编辑历史，本地历史不是完整服务端备份。
+- **AI 与 MCP**：全局可移动助手、多会话、服务端会话保存、消息编辑重发、差异确认和上下文压缩；通过服务端模型代理及 MCP 网关执行已授权操作。笔记工具访问本地缓存，接受的修改经正常同步上传，AI 和 MCP 均需联网。
+- **账号与隐私**：个人资料、头像、密码、邮箱验证、用户分组、中英文和外观设置；私有笔记及私有笔记本中的笔记，每篇每次 AI 读取均需单独授权。系统管理仅在 Web 提供。
 
-请先安装与操作系统和 CPU 架构匹配的 Release 包。Linux、macOS 和 Windows 的安装方式、首次登录、服务端配置、本地数据目录和备份说明见 [快速开始](docs/QUICK_START.md)。
+## 下载与使用
 
-## 开发与构建
+从 [GitHub Releases](https://github.com/gemsnote/gemsnote-desktop/releases) 下载对应平台安装包：
 
-源码开发、项目结构、API2、本地 SQLite、前端资源、测试、平台依赖和 Release 构建说明见 [开发指南](docs/DEVELOPMENT.md)。完整的多平台发布参数也可参考 [Release 构建说明](docs/RELEASE.md)。
+- Linux amd64 / arm64：AppImage 或 ZIP。
+- macOS Intel / Apple Silicon：DMG。
+- Windows amd64：NSIS 安装程序。
 
-## 服务端
+安装、首次登录、同步模式、本地数据位置和备份说明见 [快速开始](docs/QUICK_START.md)。客户端需要配套的 [Gemsnote 服务端](https://github.com/gemsnote/gemsnote)。
 
-客户端需要连接 Gemsnote 服务端。服务端源码、数据库配置、迁移和部署文档位于 [Gemsnote 主仓库](https://github.com/gemsnote/gemsnote)。
+## 文档
 
-## 许可证
+- [快速开始](docs/QUICK_START.md)
+- [AI 助手与 MCP](docs/AI.md)
+- [开发指南](docs/DEVELOPMENT.md)
+- [本地构建与自动发布](docs/RELEASE.md)
 
-本项目采用 GNU GPL v2（见 [LICENSE](LICENSE)），与 [Gemsnote 主仓库](https://github.com/gemsnote/gemsnote) 及其上游 Leanote 项目保持一致；修改和分发时请同时遵守这些项目的许可证要求。
+应用版本统一在 [api/VERSION](api/VERSION) 维护，最低 API2 协议要求在 [api/API_VERSION](api/API_VERSION) 维护。
+
+## 项目来源与许可证
+
+本客户端在原有笔记产品功能基础上使用 Go + Wails 重新实现，不使用 Electron；界面复用 Gemsnote Web 前端，离线能力由本地 SQLite 和 Go bridge 提供。
+
+项目采用 GNU GPL v2，详见 [LICENSE](LICENSE)，与 [Gemsnote 主仓库](https://github.com/gemsnote/gemsnote) 保持一致。修改和分发时请遵守相关许可证要求。
