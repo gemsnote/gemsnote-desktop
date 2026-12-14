@@ -79,10 +79,12 @@ func TestNativeClientProxyStreamsAndCancelsOnAccountSwitch(t *testing.T) {
 	}
 }
 
-func TestNativeClientProxyAcceptsFinalResult(t *testing.T) {
+func TestNativeClientProxyAcceptsFinalResultAfterHeartbeat(t *testing.T) {
 	e := newTestEnv(t)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, ": keep-alive\n\n")
+		w.(http.Flusher).Flush()
 		fmt.Fprint(w, "event: result\ndata: {\"message\":{\"role\":\"assistant\",\"content\":\"complete\"}}\n\n")
 	}))
 	defer server.Close()

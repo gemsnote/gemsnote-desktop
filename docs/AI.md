@@ -24,7 +24,7 @@ Desktop 与 Web 共用客户端 Agent 和同一套 Vue 助手界面。服务端�
 
 本地 bootstrap 只声明 ProbeSupported，显示工作区不会请求远端 AI。打开助手才读取模型配置。
 
-浏览器环境使用 `/api2/ai/proxy` SSE。Wails WebKit 会缓冲自定义协议响应，因此桌面原生窗口使用 `StartAIProxy` / `CancelAIStream` 和 Wails 事件传递 delta/result。Go 端捕获发起时的服务器地址、账户和 token；注销、切换、停止或收起时中止请求，丢弃迟到数据。JSON 请求原样转发，凭据不写入 URL 或事件载荷。
+浏览器环境使用 `/api2/ai/proxy` SSE。Wails WebKit 会缓冲自定义协议响应，因此桌面原生窗口使用 `StartAIProxy` / `CancelAIStream` 和 Wails 事件传递 delta/result。Go 端捕获发起时的服务器地址、账户和 token；注销、切换、停止或收起时中止请求，丢弃迟到数据。JSON 请求原样转发，凭据不写入 URL 或事件载荷。桌面桥接会忽略 SSE 心跳注释并继续等待模型结果。模型档位由 API2 按模型系列和供应商提供，官方 OpenAI GPT-5 及更新模型的 Responses 转换由服务端完成。
 
 旧的服务端任务接口仍有独立后端回归，当前助手界面已不使用它们。
 
