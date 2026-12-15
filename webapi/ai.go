@@ -320,6 +320,7 @@ func (h *Handler) aiForward(w http.ResponseWriter, r *http.Request) {
 			}
 			payload["noteId"] = note.ServerNoteID
 		}
+		payload["snapshot"] = h.translateAIConversationReferences(user.ID, payload["snapshot"], true)
 		body, _ = json.Marshal(payload)
 	}
 	ctx, cancel := h.aiAccountContext(r, user)
@@ -412,6 +413,7 @@ func (h *Handler) aiForward(w http.ResponseWriter, r *http.Request) {
 								item["noteId"] = note.NoteID
 							}
 						}
+						item["snapshot"] = h.translateAIConversationReferences(user.ID, item["snapshot"], false)
 					}
 				}
 			}
@@ -427,6 +429,72 @@ func (h *Handler) aiForward(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(response.StatusCode)
 	w.Write(data)
+}
+
+func (h *Handler) translateAIConversationReferences(userID string, snapshot any, toServer bool) any {
+	noteID := func(id string) string {
+		if toServer {
+			if note := h.ownedNote(userID, id); note != nil && note.ServerNoteID != "" {
+				return note.ServerNoteID
+			}
+		} else if note, _ := h.DB.GetNoteByServerID(id); note != nil && note.UserID == userID && !note.LocalIsDelete {
+			return note.NoteID
+		}
+		return id
+	}
+	notebookID := func(id string) string {
+		if toServer {
+			if book := h.ownedNotebook(userID, id); book != nil && book.ServerNotebookID != "" {
+				return book.ServerNotebookID
+			}
+		} else if book, _ := h.DB.GetNotebookByServerID(id); book != nil && book.UserID == userID && !book.LocalIsDelete && !book.IsTrash {
+			return book.NotebookID
+		}
+		return id
+	}
+	return mapAIConversationReferences(snapshot, noteID, notebookID)
+}
+
+// Only translate the provenance lists used to recheck note and notebook access.
+// The saved dialogue and provider continuation are portable as-is.
+func mapAIConversationReferences(snapshot any, noteID, notebookID func(string) string) any {
+	object, _ := snapshot.(map[string]any)
+	encoded, isString := snapshot.(string)
+	if isString {
+		decoder := json.NewDecoder(strings.NewReader(encoded))
+		decoder.UseNumber()
+		if decoder.Decode(&object) != nil {
+			return snapshot
+		}
+	}
+	state, _ := object["state"].(map[string]any)
+	changed := false
+	for _, group := range []struct {
+		fields []string
+		mapID  func(string) string
+	}{
+		{[]string{"readIDs", "privateReadIDs"}, noteID},
+		{[]string{"notebookReadIDs", "privateNotebookReadIDs"}, notebookID},
+	} {
+		for _, field := range group.fields {
+			list, _ := state[field].([]any)
+			for i, value := range list {
+				if id, ok := value.(string); ok && id != "" {
+					if mapped := group.mapID(id); mapped != id {
+						list[i], changed = mapped, true
+					}
+				}
+			}
+		}
+	}
+	if !isString || !changed {
+		return snapshot
+	}
+	raw, err := json.Marshal(object)
+	if err != nil {
+		return snapshot
+	}
+	return string(raw)
 }
 
 func (h *Handler) aiCanApprove(ctx context.Context, user *models.User, path string) bool {
