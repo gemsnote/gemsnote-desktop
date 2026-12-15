@@ -27,6 +27,12 @@ func (a *App) StartAIProxy(payload, streamID string) map[string]any {
 	})
 }
 
+func (a *App) StartAIClientSessionSave(payload, streamID string) map[string]any {
+	return a.startNativeAIStream(streamID, func(ctx context.Context, emit func(webapi.AIStreamEvent)) (context.CancelFunc, error) {
+		return a.nativeAI.handler.NativeSaveAIClientSession(ctx, payload, emit)
+	})
+}
+
 func (a *App) StartMCPCall(payload, streamID string) map[string]any {
 	return a.startNativeAIStream(streamID, func(ctx context.Context, emit func(webapi.AIStreamEvent)) (context.CancelFunc, error) {
 		return a.nativeAI.handler.NativeMCPCall(ctx, payload, emit)

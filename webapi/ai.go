@@ -307,21 +307,12 @@ func (h *Handler) aiForward(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Path == "/api2/ai/client-sessions" && r.Method == http.MethodPost {
-		var payload map[string]any
-		if json.Unmarshal(body, &payload) != nil {
-			h.fail(w, "invalidJSON")
+		var msg string
+		body, msg = h.aiClientSessionBody(user, body)
+		if msg != "" {
+			h.fail(w, msg)
 			return
 		}
-		if id, _ := payload["noteId"].(string); id != "" {
-			note := h.ownedNote(user.ID, id)
-			if note == nil || note.ServerNoteID == "" {
-				h.fail(w, "aiSyncRequired")
-				return
-			}
-			payload["noteId"] = note.ServerNoteID
-		}
-		payload["snapshot"] = h.translateAIConversationReferences(user.ID, payload["snapshot"], true)
-		body, _ = json.Marshal(payload)
 	}
 	ctx, cancel := h.aiAccountContext(r, user)
 	defer cancel()
@@ -429,6 +420,26 @@ func (h *Handler) aiForward(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(response.StatusCode)
 	w.Write(data)
+}
+
+func (h *Handler) aiClientSessionBody(user *models.User, body []byte) ([]byte, string) {
+	var payload map[string]any
+	if json.Unmarshal(body, &payload) != nil || payload == nil {
+		return nil, "invalidJSON"
+	}
+	if id, _ := payload["noteId"].(string); id != "" {
+		note := h.ownedNote(user.ID, id)
+		if note == nil || note.ServerNoteID == "" {
+			return nil, "aiSyncRequired"
+		}
+		payload["noteId"] = note.ServerNoteID
+	}
+	payload["snapshot"] = h.translateAIConversationReferences(user.ID, payload["snapshot"], true)
+	data, err := json.Marshal(payload)
+	if err != nil {
+		return nil, "invalidJSON"
+	}
+	return data, ""
 }
 
 func (h *Handler) translateAIConversationReferences(userID string, snapshot any, toServer bool) any {

@@ -1,9 +1,16 @@
 package webapi
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
+
+	"github.com/gemsnote/gemsnote/models"
+	"github.com/gemsnote/gemsnote/utils"
 )
 
 func TestClientConversationRoutes(t *testing.T) {
@@ -62,5 +69,66 @@ func TestConversationReferencesUsePortableIDs(t *testing.T) {
 	}
 	if got := toDesktop["messages"].([]any)[0].(map[string]any)["text"]; got != "local-note" {
 		t.Fatalf("saved dialogue changed to %v", got)
+	}
+}
+
+func TestNativeAIClientSessionSavePreservesLargeSnapshot(t *testing.T) {
+	e := newTestEnv(t)
+	localID, remoteID := utils.ObjectId(), utils.ObjectId()
+	text := strings.Repeat("历史对话😀\n", 50000)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost || r.URL.Path != "/api2/ai/client-sessions" || r.Header.Get("Authorization") == "" {
+			t.Error("unexpected API2 save request")
+		}
+		var payload struct {
+			NoteID   string
+			Snapshot struct {
+				Messages []struct{ Text string }
+				State    struct{ ReadIDs []string }
+			}
+		}
+		if err := json.NewDecoder(r.Body).Decode(&payload); err != nil ||
+			payload.NoteID != remoteID || len(payload.Snapshot.State.ReadIDs) != 1 || payload.Snapshot.State.ReadIDs[0] != remoteID ||
+			len(payload.Snapshot.Messages) != 1 || payload.Snapshot.Messages[0].Text != text {
+			t.Error("native save changed the dialogue or lost the server note reference")
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		_, _ = w.Write([]byte(`{"Ok":true}`))
+	}))
+	defer server.Close()
+	user, _ := aiRemoteUser(t, e, server.URL)
+	bookID := utils.ObjectId()
+	if err := e.db.InsertNotebook(&models.Notebook{ID: utils.ObjectId(), NotebookID: bookID, UserID: user}); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.db.InsertNote(&models.Note{ID: utils.ObjectId(), NoteID: localID, ServerNoteID: remoteID, NotebookID: bookID, UserID: user}); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := json.Marshal(map[string]any{
+		"id": utils.ObjectId(), "noteId": localID, "title": "History",
+		"snapshot": map[string]any{
+			"messages": []map[string]string{{"role": "assistant", "text": text}},
+			"state":    map[string]any{"readIDs": []string{localID}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := make(chan AIStreamEvent, 2)
+	cancel, err := e.handler.NativeSaveAIClientSession(context.Background(), string(raw), func(event AIStreamEvent) { events <- event })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cancel()
+	for _, expected := range []string{"result", "transportEnd"} {
+		select {
+		case event := <-events:
+			if event.Type != expected {
+				t.Fatalf("expected %s, got %s %s", expected, event.Type, event.Data)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("native save did not complete")
+		}
 	}
 }

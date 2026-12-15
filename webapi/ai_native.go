@@ -21,6 +21,69 @@ type AIStreamEvent struct {
 	Data json.RawMessage `json:"data"`
 }
 
+// Save full session snapshots through Wails bindings instead of relying on
+// the WebView's custom-scheme request body.
+func (h *Handler) NativeSaveAIClientSession(ctx context.Context, payload string, emit func(AIStreamEvent)) (context.CancelFunc, error) {
+	if len(payload) == 0 || len(payload) > 9<<20 || emit == nil {
+		return nil, errors.New("aiInvalidTask")
+	}
+	user := h.activeUser()
+	if user == nil || user.IsLocal || user.Token == "" {
+		return nil, errors.New("NOTLOGIN")
+	}
+	base, err := url.Parse(user.Host)
+	if err != nil || base.Host == "" || base.User != nil || (base.Scheme != "https" && base.Scheme != "http") {
+		return nil, errors.New("aiUnavailable")
+	}
+	operation, cancel := h.aiAccountContext((&http.Request{}).WithContext(ctx), user)
+	go func() {
+		defer cancel()
+		defer emit(AIStreamEvent{Type: "transportEnd", Data: json.RawMessage(`{}`)})
+		send := func(kind string, data json.RawMessage) {
+			if operation.Err() == nil && h.sameAIAccount(user) {
+				emit(AIStreamEvent{Type: kind, Data: data})
+			}
+		}
+		fail := func(code string) {
+			raw, _ := json.Marshal(map[string]string{"code": code})
+			send("error", raw)
+		}
+		body, msg := h.aiClientSessionBody(user, []byte(payload))
+		if msg != "" {
+			fail(msg)
+			return
+		}
+		if operation.Err() != nil || !h.sameAIAccount(user) {
+			return
+		}
+		response, err := h.aiRemote(operation, user, http.MethodPost, "/api2/ai/client-sessions", "", body)
+		if err != nil {
+			fail("aiUnavailable")
+			return
+		}
+		defer response.Body.Close()
+		var result struct {
+			OK  bool   `json:"Ok"`
+			Msg string `json:"Msg"`
+		}
+		if json.NewDecoder(io.LimitReader(response.Body, 65536)).Decode(&result) != nil {
+			fail("aiUnavailable")
+			return
+		}
+		if response.StatusCode != http.StatusOK || !result.OK {
+			switch result.Msg {
+			case "NOTLOGIN", "invalidJSON", "aiInvalidClientSession", "aiUnavailable", "aiOperationFailed":
+				fail(result.Msg)
+			default:
+				fail("aiUnavailable")
+			}
+			return
+		}
+		send("result", json.RawMessage(`{"Ok":true}`))
+	}()
+	return cancel, nil
+}
+
 // Native WebKit buffers custom-scheme fetch bodies. Read the same authenticated
 // API2 SSE in Go and publish its neutral events through the Wails runtime.
 // Capture the account before starting the goroutine; never borrow later login
