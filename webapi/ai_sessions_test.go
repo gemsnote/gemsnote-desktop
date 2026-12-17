@@ -39,7 +39,7 @@ func TestConversationReferencesUsePortableIDs(t *testing.T) {
 			return id
 		}
 	}
-	toServer := mapAIConversationReferences(snapshot, replace("local-note", "server-note"), replace("local-book", "server-book"))
+	toServer := mapAIConversationReferences(snapshot, "server-note", replace("local-note", "server-note"), replace("local-book", "server-book"))
 	encoded, ok := toServer.(string)
 	if !ok {
 		t.Fatal("string snapshot encoding changed")
@@ -56,7 +56,7 @@ func TestConversationReferencesUsePortableIDs(t *testing.T) {
 		t.Fatalf("private notebook references = %v", got)
 	}
 
-	toDesktop, ok := mapAIConversationReferences(object, replace("server-note", "another-local-note"), replace("server-book", "another-local-book")).(map[string]any)
+	toDesktop, ok := mapAIConversationReferences(object, "another-local-note", replace("server-note", "another-local-note"), replace("server-book", "another-local-book")).(map[string]any)
 	if !ok {
 		t.Fatal("object snapshot encoding changed")
 	}
@@ -69,6 +69,57 @@ func TestConversationReferencesUsePortableIDs(t *testing.T) {
 	}
 	if got := toDesktop["messages"].([]any)[0].(map[string]any)["text"]; got != "local-note" {
 		t.Fatalf("saved dialogue changed to %v", got)
+	}
+}
+
+func TestClientSessionsKeepLinkedAndGeneralHistorySeparate(t *testing.T) {
+	e := newTestEnv(t)
+	localID, serverID := utils.ObjectId(), utils.ObjectId()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if id := r.URL.Query().Get("noteId"); id != serverID && id != "unlinked" {
+			t.Errorf("unexpected note preference %q", id)
+		}
+		json.NewEncoder(w).Encode(map[string]any{"Ok": true, "Sessions": []any{
+			map[string]any{"noteId": serverID, "snapshot": map[string]any{"noteId": serverID}},
+			map[string]any{"noteId": strings.Repeat(" ", 24), "snapshot": `{"noteId":"stale"}`},
+		}})
+	}))
+	defer server.Close()
+	owner, book := aiRemoteUser(t, e, server.URL)
+	if err := e.db.InsertNote(&models.Note{ID: utils.ObjectId(), NoteID: localID, ServerNoteID: serverID, NotebookID: book, UserID: owner}); err != nil {
+		t.Fatal(err)
+	}
+	e.get(t, "/api2/ai/client-sessions?noteId=unlinked")
+	_, raw := e.get(t, "/api2/ai/client-sessions?noteId="+localID)
+	var result struct{ Sessions []map[string]any }
+	if err := json.Unmarshal(raw, &result); err != nil || len(result.Sessions) != 2 {
+		t.Fatalf("unexpected sessions: %s", raw)
+	}
+	for i, want := range []string{localID, ""} {
+		item := result.Sessions[i]
+		if item["noteId"] != want {
+			t.Fatalf("loaded noteId = %q, want %q", item["noteId"], want)
+		}
+		body, _ := json.Marshal(item)
+		saved, msg := e.handler.aiClientSessionBody(e.handler.activeUser(), body)
+		var payload map[string]any
+		if msg != "" || json.Unmarshal(saved, &payload) != nil {
+			t.Fatalf("cannot save session: %s", msg)
+		}
+		if payload["noteId"] != []string{serverID, ""}[i] {
+			t.Fatalf("saved noteId = %q", payload["noteId"])
+		}
+		for _, session := range []map[string]any{item, payload} {
+			snapshot, _ := session["snapshot"].(map[string]any)
+			if encoded, ok := session["snapshot"].(string); ok {
+				if err := json.Unmarshal([]byte(encoded), &snapshot); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if snapshot["noteId"] != session["noteId"] {
+				t.Fatalf("inconsistent snapshot: %v", session)
+			}
+		}
 	}
 }
 

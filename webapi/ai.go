@@ -288,6 +288,15 @@ func (h *Handler) aiForward(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path == "/api2/ai/notebooks" || r.URL.Path == "/api2/ai/shared-notes" {
 		query.Set("cursor", r.URL.Query().Get("cursor"))
 	}
+	if r.URL.Path == "/api2/ai/client-sessions" && r.Method == http.MethodGet {
+		if id := r.URL.Query().Get("noteId"); id == "unlinked" {
+			query.Set("noteId", id)
+		} else if id != "" {
+			if note := h.ownedNote(user.ID, id); note != nil && note.ServerNoteID != "" {
+				query.Set("noteId", note.ServerNoteID)
+			}
+		}
+	}
 	if r.URL.Path == "/api2/ai/sessions" && r.Method == http.MethodGet {
 		if localID := r.URL.Query().Get("noteId"); localID != "" {
 			note := h.ownedNote(user.ID, localID)
@@ -398,13 +407,16 @@ func (h *Handler) aiForward(w http.ResponseWriter, r *http.Request) {
 			if sessions, ok := result["Sessions"].([]any); ok {
 				for _, raw := range sessions {
 					if item, ok := raw.(map[string]any); ok {
-						if id, _ := item["noteId"].(string); id != "" {
+						id, _ := item["noteId"].(string)
+						id = strings.TrimSpace(id) // Older servers pad unlinked note IDs.
+						if id != "" {
 							note, _ := h.DB.GetNoteByServerID(id)
 							if note != nil && note.UserID == user.ID {
-								item["noteId"] = note.NoteID
+								id = note.NoteID
 							}
 						}
-						item["snapshot"] = h.translateAIConversationReferences(user.ID, item["snapshot"], false)
+						item["noteId"] = id
+						item["snapshot"] = h.translateAIConversationReferences(user.ID, id, item["snapshot"], false)
 					}
 				}
 			}
@@ -427,14 +439,17 @@ func (h *Handler) aiClientSessionBody(user *models.User, body []byte) ([]byte, s
 	if json.Unmarshal(body, &payload) != nil || payload == nil {
 		return nil, "invalidJSON"
 	}
-	if id, _ := payload["noteId"].(string); id != "" {
+	id, _ := payload["noteId"].(string)
+	id = strings.TrimSpace(id)
+	if id != "" {
 		note := h.ownedNote(user.ID, id)
 		if note == nil || note.ServerNoteID == "" {
 			return nil, "aiSyncRequired"
 		}
-		payload["noteId"] = note.ServerNoteID
+		id = note.ServerNoteID
 	}
-	payload["snapshot"] = h.translateAIConversationReferences(user.ID, payload["snapshot"], true)
+	payload["noteId"] = id
+	payload["snapshot"] = h.translateAIConversationReferences(user.ID, id, payload["snapshot"], true)
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return nil, "invalidJSON"
@@ -442,7 +457,7 @@ func (h *Handler) aiClientSessionBody(user *models.User, body []byte) ([]byte, s
 	return data, ""
 }
 
-func (h *Handler) translateAIConversationReferences(userID string, snapshot any, toServer bool) any {
+func (h *Handler) translateAIConversationReferences(userID, linkedNoteID string, snapshot any, toServer bool) any {
 	noteID := func(id string) string {
 		if toServer {
 			if note := h.ownedNote(userID, id); note != nil && note.ServerNoteID != "" {
@@ -463,12 +478,12 @@ func (h *Handler) translateAIConversationReferences(userID string, snapshot any,
 		}
 		return id
 	}
-	return mapAIConversationReferences(snapshot, noteID, notebookID)
+	return mapAIConversationReferences(snapshot, linkedNoteID, noteID, notebookID)
 }
 
-// Only translate the provenance lists used to recheck note and notebook access.
+// The session envelope determines the linked note, even when a snapshot has a stale ID.
 // The saved dialogue and provider continuation are portable as-is.
-func mapAIConversationReferences(snapshot any, noteID, notebookID func(string) string) any {
+func mapAIConversationReferences(snapshot any, linkedNoteID string, noteID, notebookID func(string) string) any {
 	object, _ := snapshot.(map[string]any)
 	encoded, isString := snapshot.(string)
 	if isString {
@@ -480,6 +495,10 @@ func mapAIConversationReferences(snapshot any, noteID, notebookID func(string) s
 	}
 	state, _ := object["state"].(map[string]any)
 	changed := false
+	if id, ok := object["noteId"].(string); ok && id != linkedNoteID {
+		object["noteId"] = linkedNoteID
+		changed = true
+	}
 	for _, group := range []struct {
 		fields []string
 		mapID  func(string) string
