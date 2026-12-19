@@ -5,9 +5,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 
-	"github.com/gemsnote/gemsnote/models"
 	"github.com/gemsnote/gemsnote/utils"
 )
 
@@ -19,11 +19,8 @@ func TestSavePreservesNoteFormat(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			e := newTestEnv(t)
-			userID, notebookID := e.login(t)
+			_, notebookID := e.login(t)
 			noteID := utils.ObjectId()
-			if err := e.db.InsertNote(&models.Note{ID: utils.ObjectId(), NoteID: noteID, NotebookID: notebookID, UserID: userID, Title: "original", Content: "# original", IsMarkdown: markdown}); err != nil {
-				t.Fatal(err)
-			}
 			save := func(payload map[string]any, wantFormat bool, wantContent string) {
 				t.Helper()
 				payload["noteId"] = noteID
@@ -40,15 +37,26 @@ func TestSavePreservesNoteFormat(t *testing.T) {
 						NoteID     string `json:"NoteId"`
 						IsMarkdown bool
 					}
-					Content string
+					Content  string
+					Writable bool
 				}
-				if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil || doc.Note.NoteID != noteID || doc.Note.IsMarkdown != wantFormat || doc.Content != wantContent {
+				if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil || !doc.Writable || doc.Note.NoteID != noteID || doc.Note.IsMarkdown != wantFormat || doc.Content != wantContent {
 					t.Fatalf("save response: %s (%v)", rec.Body, err)
 				}
 				note, err := e.db.GetNote(noteID)
 				if err != nil || note == nil || note.IsMarkdown != wantFormat || note.Content != wantContent || !note.IsDirty {
 					t.Fatalf("persisted format/body mismatch: %+v (%v)", note, err)
 				}
+			}
+			// The shared UI reopens the new document before showing its editor.
+			save(map[string]any{"isNew": true, "notebookId": notebookID, "title": "Untitled", "isMarkdown": markdown, "content": ""}, markdown, "")
+			var opened struct {
+				Writable bool
+				Note     struct{ IsMarkdown bool }
+			}
+			e.postJSON(t, "/api2/document", url.Values{"noteId": {noteID}}, &opened)
+			if !opened.Writable || opened.Note.IsMarkdown != markdown {
+				t.Fatalf("new note must be editable in its original format: %+v", opened)
 			}
 			// Missing format preserves the persisted type, including title-only edits.
 			save(map[string]any{"title": "edited", "content": "# edited"}, markdown, "# edited")
